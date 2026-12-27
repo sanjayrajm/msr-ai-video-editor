@@ -22,7 +22,8 @@ class CreativeStudioPanel(QWidget):
 
     def __init__(self, parent=None, preset_directory: str | Path | None = None):
         super().__init__(parent)
-        self.loaded_lut = None\n        self.loaded_lut_path: Path | None = None
+        self.loaded_lut = None
+        self.loaded_lut_path: Path | None = None
         self.preset_store = PresetStore(preset_directory or Path.home() / ".msr-video-editor" / "presets")
         root = QVBoxLayout(self)
         root.addWidget(QLabel("<h2>Creative Studio</h2><p>Color grading · LUT inspection · audio processing</p>"))
@@ -41,10 +42,13 @@ class CreativeStudioPanel(QWidget):
         color_actions = QHBoxLayout()
         self.lut_button = QPushButton("Import .cube LUT")
         self.lut_button.clicked.connect(self.import_lut)
-        self.color_render_button = QPushButton("Render color-graded video…")\n        self.color_render_button.clicked.connect(self.render_color_video)\n        self.preset_save_button = QPushButton("Save color preset")
+        self.color_render_button = QPushButton("Render color-graded video…")
+        self.color_render_button.clicked.connect(self.render_color_video)
+        self.preset_save_button = QPushButton("Save color preset")
         self.preset_save_button.clicked.connect(self.save_color_preset)
         color_actions.addWidget(self.lut_button)
-        color_actions.addWidget(self.preset_save_button)\n        color_actions.addWidget(self.color_render_button)
+        color_actions.addWidget(self.preset_save_button)
+        color_actions.addWidget(self.color_render_button)
         color_form.addRow(color_actions)
         self.lut_status = QLabel("No LUT loaded. LUT parsing is available; preview/render application is not wired yet.")
         self.lut_status.setWordWrap(True)
@@ -126,7 +130,10 @@ class CreativeStudioPanel(QWidget):
                 f"Loaded: {Path(path).name} · {self.loaded_lut.size}³ · "
                 f"{self.loaded_lut.title or 'Untitled'}. LUT is parsed and ready for renderer integration."
             )
+            self.loaded_lut_path = Path(path)
+            self.lut_status.setText(f"Loaded: {Path(path).name} · {self.loaded_lut.size}³ · LUT ready for rendering.")
         except Exception as exc:
+            self.loaded_lut_path = None
             QMessageBox.warning(self, "Invalid LUT", str(exc))
 
     def save_color_preset(self) -> None:
@@ -150,6 +157,25 @@ class CreativeStudioPanel(QWidget):
             self.status.setText(f"Saved color preset: {name.strip()}")
         except Exception as exc:
             QMessageBox.warning(self, "Preset save failed", str(exc))
+
+    def render_color_video(self) -> None:
+        source, _ = QFileDialog.getOpenFileName(
+            self, "Choose source video", "", "Video files (*.mp4 *.mov *.mkv *.avi *.webm);;All files (*)"
+        )
+        if not source:
+            return
+        suggested = str(Path(source).with_name(Path(source).stem + "_graded" + Path(source).suffix))
+        destination, _ = QFileDialog.getSaveFileName(self, "Save color-graded video", suggested, "Video files (*)")
+        if not destination:
+            return
+        try:
+            result = render_with_color_grade(source, destination, self.color_settings(), lut_path=self.loaded_lut_path)
+            self.status.setText(f"Color-graded video rendered: {result}")
+            QMessageBox.information(self, "Render complete", f"Color-graded copy saved to:\n{result}")
+        except (CreativeRenderError, ValueError) as exc:
+            QMessageBox.warning(self, "Color render failed", str(exc))
+        except Exception as exc:
+            QMessageBox.critical(self, "Unexpected render error", str(exc))
 
     def render_audio_copy(self) -> None:
         source, _ = QFileDialog.getOpenFileName(
