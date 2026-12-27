@@ -1,15 +1,14 @@
 """Project lifecycle, recent-project tracking and recovery snapshots."""
 from __future__ import annotations
-import json, logging, shutil
+import json, shutil
 from pathlib import Path
 from core.config.settings import AppSettings
 from core.events.bus import EventBus
 from project.model import Project
 from storage.database.connection import Database
-logger=logging.getLogger(__name__)
 
 class ProjectService:
-    def __init__(self, settings:AppSettings, database:Database, events:EventBus):
+    def __init__(self,settings:AppSettings,database:Database,events:EventBus):
         self.settings,self.database,self.events=settings,database,events
         self.current=None
         self.current_path=None
@@ -36,6 +35,29 @@ class ProjectService:
         target=folder/f"{self.current.id}.autosave.json"
         target.write_text(json.dumps(self.current.to_dict(),indent=2),encoding="utf-8")
         return target
+
+    def find_recovery(self)->list[Path]:
+        """Return readable autosave snapshots left by a previous application session."""
+        folder=self.settings.data_dir/"recovery"
+        if not folder.exists(): return []
+        candidates=[]
+        for path in folder.glob("*.autosave.json"):
+            try:
+                Project.load(path)
+                candidates.append(path)
+            except (OSError,ValueError):
+                continue
+        return sorted(candidates,key=lambda p:p.stat().st_mtime,reverse=True)
+
+    def recover(self,snapshot:Path,target_path:Path)->Project:
+        """Restore a validated autosave snapshot to a new project file."""
+        if target_path.exists(): raise FileExistsError(f"Recovery destination already exists: {target_path}")
+        p=Project.load(snapshot)
+        p.save(target_path)
+        self._record(p,target_path)
+        self.current,self.current_path=p,target_path
+        self.events.publish("project.recovered",p)
+        return p
 
     def close(self)->None:
         if self.current is not None: self.events.publish("project.closed",self.current)
