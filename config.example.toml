@@ -1,0 +1,15 @@
+[application]
+name = "MSR AI Video Editor"
+theme = "dark"
+autosave_interval_seconds = 60
+backup_count = 5
+
+[project]
+default_fps_num = 30
+default_fps_den = 1
+default_width = 1920
+default_height = 1080
+
+[media]
+ffmpeg_path = ""
+ffprobe_path = ""
