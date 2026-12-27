@@ -86,7 +86,7 @@ FFmpeg and FFprobe must be installed separately and available on PATH for media 
 
 Model-specific inference adapters and the interactive AI review UI are extension points; this phase establishes tested contracts and deterministic analysis foundations without bundling model weights or uploading media.
 
-## Architecture principles
+## Phase 05 implementation (in progress)\n\n- Serializable non-destructive effect instances and parameter registry.\n- Frame-based cut, dissolve and directional wipe transition contracts.\n- Strict 3D `.cube` LUT parsing and trilinear sampling.\n- SRT parsing/export with validated millisecond timing.\n- Validated FFmpeg audio filter-chain generation for gain, fades, filters and compression.\n- Title/lower-third overlay models, thumbnail layout models and motion-graphics capability contracts.\n- Unit tests for the creative primitives. UI panels, ASS support, rendering adapters and project persistence integration remain in progress.\n\n## Architecture principles
 
 - **Local-first:** source media remains on the user's machine by default.
 - **Modular:** UI, project model, persistence, media, AI and integrations are separated.
