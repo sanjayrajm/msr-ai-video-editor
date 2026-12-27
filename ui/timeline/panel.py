@@ -9,6 +9,7 @@ from timeline.service import TimelineService
 from timeline.serialization.repository import TimelineRepository
 from timeline.compiler.compiler import TimelineCompiler
 from timeline.validation.validator import TimelineValidator
+from ui.timeline.canvas import TimelineCanvas
 
 class TimelinePanel(QWidget):
     def __init__(self,media_repository,parent=None):
@@ -21,6 +22,7 @@ class TimelinePanel(QWidget):
         self.refresh_media_button=QPushButton("Refresh media"); self.refresh_media_button.clicked.connect(self._refresh_media)
         for w in (self.sequence_name,self.track_choice,self.media_choice,self.position,self.add_track,self.add_clip,self.refresh_media_button): top.addWidget(w)
         root.addLayout(top)
+        self.canvas=TimelineCanvas(); self.canvas.clipActivated.connect(self._canvas_select); self.canvas.clipMoved.connect(self._canvas_move); root.addWidget(self.canvas,2)
         split=QSplitter(Qt.Orientation.Vertical); self.track_list=QListWidget(); split.addWidget(self.track_list)
         self.clip_list=QListWidget(); self.clip_list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection); self.clip_list.currentRowChanged.connect(self._select_clip); split.addWidget(self.clip_list); root.addWidget(split,1)
         tools=QHBoxLayout()
@@ -63,6 +65,16 @@ class TimelinePanel(QWidget):
         track=self._current_track()
         if not track or not self.selected_clip_id: return None
         return next((c for c in track.clips if c.id==self.selected_clip_id),None)
+    def _canvas_select(self,track_id,clip_id):
+        index=self.track_choice.findData(track_id)
+        if index>=0: self.track_choice.setCurrentIndex(index)
+        self.selected_clip_id=clip_id
+        track=self._current_track()
+        if track:
+            for i,clip in enumerate(track.clips):
+                if clip.id==clip_id: self.clip_list.setCurrentRow(i); self.position.setValue(clip.position); break
+    def _canvas_move(self,track_id,clip_id,position):
+        self._canvas_select(track_id,clip_id); self.position.setValue(position); self._move()
     def _select_track(self,row):
         if row>=0 and row<self.track_choice.count(): self.track_choice.setCurrentIndex(row); self.selected_clip_id=None; self.refresh()
     def _select_clip(self,row):
