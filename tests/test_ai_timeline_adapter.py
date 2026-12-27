@@ -26,3 +26,12 @@ def test_timeline_adapter_rejects_unapproved_or_missing_assets():
     plan.approve({"asset-1"})
     with pytest.raises(ValueError, match="unavailable"):
         build_timeline_clips(plan, sequence, {})
+
+
+def test_timeline_adapter_rejects_source_ranges_beyond_asset_duration():
+    sequence = Sequence.create("Timeline")
+    plan = EditPlan("p3", [EditSuggestion("asset-1", 0, 8, 0)], MODEL)
+    plan.approve({"asset-1"})
+    asset = SimpleNamespace(id="asset-1", media_type="video", original_path="source.mp4", metadata=SimpleNamespace(duration=5.0))
+    with pytest.raises(ValueError, match="exceeds duration"):
+        build_timeline_clips(plan, sequence, {"asset-1": asset})
