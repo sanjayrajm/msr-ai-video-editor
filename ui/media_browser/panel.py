@@ -19,7 +19,7 @@ class MediaBrowserPanel(QWidget):
         root=QVBoxLayout(self); bar=QHBoxLayout(); self.search=QLineEdit(); self.search.setPlaceholderText("Search media…"); self.search.textChanged.connect(self.refresh)
         self.kind=QComboBox(); self.kind.addItems(["all","video","audio","image","subtitle"]); self.kind.currentTextChanged.connect(self.refresh)
         self.sort=QComboBox(); self.sort.addItems(["name","duration","newest"]); self.sort.currentTextChanged.connect(self.refresh)
-        add=QPushButton("Import media"); add.clicked.connect(self._import); relink=QPushButton("Relink missing"); relink.clicked.connect(self._relink)
+        add=QPushButton("Import media"); add.clicked.connect(self._import); relink=QPushButton("Relink selected"); relink.clicked.connect(self._relink)
         for w in (self.search,self.kind,self.sort,add,relink): bar.addWidget(w)
         root.addLayout(bar); split=QSplitter(Qt.Orientation.Horizontal); self.list=QListWidget(); self.list.currentRowChanged.connect(self._inspect); split.addWidget(self.list)
         self.details=QTextEdit(); self.details.setReadOnly(True); split.addWidget(self.details); root.addWidget(split,1)
@@ -63,5 +63,8 @@ class MediaBrowserPanel(QWidget):
         self._active_asset_id=asset.id; self._active_kind=kind; self.job=MediaJobThread(task,self); self.job.succeeded.connect(self._job_done); self.job.failed.connect(self._job_failed); self.progress.setVisible(True); self.cancel_button.setEnabled(True); self.job.start()
     def _cancel_job(self):
         if self.job and self.job.isRunning(): self.job.cancel(); self.cancel_button.setEnabled(False)
-    def _job_done(self,path): self.progress.setVisible(False); self.cancel_button.setEnabled(False); QMessageBox.information(self,"Media job complete",f"Generated file:\n{path}")
+    def _job_done(self,path):
+        self.repository.set_derived(self._active_asset_id,self._active_kind,path)
+        self.progress.setVisible(False); self.cancel_button.setEnabled(False)
+        QMessageBox.information(self,"Media job complete",f"Generated file:\n{path}")
     def _job_failed(self,message): self.progress.setVisible(False); self.cancel_button.setEnabled(False); QMessageBox.warning(self,"Media job failed",message)
