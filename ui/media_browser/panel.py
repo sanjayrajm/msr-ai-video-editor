@@ -1,25 +1,33 @@
 """Media browser, import/relink controls and metadata inspector."""
 from __future__ import annotations
 from pathlib import Path
+from platformdirs import user_cache_dir
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QListWidget,QLineEdit,QComboBox,QLabel,QFileDialog,QMessageBox,QSplitter,QTextEdit
+from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QListWidget,QLineEdit,QComboBox,QLabel,QFileDialog,QMessageBox,QSplitter,QTextEdit,QProgressBar
 from media.importer.service import MediaImporter
 from media.models import MediaAsset
 from media.repository import MediaRepository
-from media.probe.service import MediaProbe
+from media.cache.service import MediaCache
+from media.derived import DerivedMediaService
+from media.jobs import MediaJobThread
 
 class MediaBrowserPanel(QWidget):
     asset_selected = Signal(str)
     def __init__(self, repository: MediaRepository, importer: MediaImporter, parent=None):
-        super().__init__(parent); self.repository=repository; self.importer=importer; self.project_id=None; self.assets=[]
+        super().__init__(parent); self.repository=repository; self.importer=importer; self.project_id=None; self.assets=[]; self.job=None
+        self.derived=DerivedMediaService(MediaCache(Path(user_cache_dir("MSR AI Video Editor","MSR Tech"))))
         root=QVBoxLayout(self); bar=QHBoxLayout(); self.search=QLineEdit(); self.search.setPlaceholderText("Search media…"); self.search.textChanged.connect(self.refresh)
         self.kind=QComboBox(); self.kind.addItems(["all","video","audio","image","subtitle"]); self.kind.currentTextChanged.connect(self.refresh)
         self.sort=QComboBox(); self.sort.addItems(["name","duration","newest"]); self.sort.currentTextChanged.connect(self.refresh)
-        add=QPushButton("Import media"); add.clicked.connect(self._import)
-        relink=QPushButton("Relink missing"); relink.clicked.connect(self._relink)
+        add=QPushButton("Import media"); add.clicked.connect(self._import); relink=QPushButton("Relink missing"); relink.clicked.connect(self._relink)
         for w in (self.search,self.kind,self.sort,add,relink): bar.addWidget(w)
         root.addLayout(bar); split=QSplitter(Qt.Orientation.Horizontal); self.list=QListWidget(); self.list.currentRowChanged.connect(self._inspect); split.addWidget(self.list)
-        self.details=QTextEdit(); self.details.setReadOnly(True); split.addWidget(self.details); root.addWidget(split)
+        self.details=QTextEdit(); self.details.setReadOnly(True); split.addWidget(self.details); root.addWidget(split,1)
+        actions=QHBoxLayout()
+        for label,kind in (("Thumbnail","thumbnail"),("Waveform","waveform"),("Create proxy","proxy")):
+            button=QPushButton(label); button.clicked.connect(lambda checked=False,k=kind:self._derive(k)); actions.addWidget(button)
+        self.cancel_button=QPushButton("Cancel job"); self.cancel_button.setEnabled(False); self.cancel_button.clicked.connect(self._cancel_job); actions.addWidget(self.cancel_button)
+        self.progress=QProgressBar(); self.progress.setRange(0,0); self.progress.setVisible(False); actions.addWidget(self.progress); root.addLayout(actions)
     def set_project(self, project_id: str): self.project_id=project_id; self.refresh()
     def refresh(self, *_):
         self.list.clear(); self.assets=[]
@@ -40,6 +48,20 @@ class MediaBrowserPanel(QWidget):
         row=self.list.currentRow()
         if row<0 or row>=len(self.assets): return
         asset=self.assets[row]; path,_=QFileDialog.getOpenFileName(self,"Relink media",str(Path.home()))
-        if not path: return
-        try: self.importer.relink(asset,path); self.refresh()
-        except Exception as exc: QMessageBox.warning(self,"Relink failed",str(exc))
+        if path:
+            try: self.importer.relink(asset,path); self.refresh()
+            except Exception as exc: QMessageBox.warning(self,"Relink failed",str(exc))
+    def _derive(self,kind: str):
+        row=self.list.currentRow()
+        if self.job and self.job.isRunning(): QMessageBox.information(self,"Media job","Wait for the current job to finish or cancel it first."); return
+        if row<0 or row>=len(self.assets): QMessageBox.information(self,"Select media","Select a media item first."); return
+        asset=self.assets[row]
+        if kind=="waveform" and asset.media_type not in {"video","audio"}: QMessageBox.information(self,"Not audio media","Select an audio or video asset for a waveform."); return
+        if kind in {"thumbnail","proxy"} and asset.media_type!="video": QMessageBox.information(self,"Not video media","Select a video asset for this operation."); return
+        source=Path(asset.original_path)
+        task={"thumbnail":lambda cancel:self.derived.thumbnail(asset.project_id,asset.id,source,cancel=cancel),"waveform":lambda cancel:self.derived.waveform(asset.project_id,asset.id,source,cancel=cancel),"proxy":lambda cancel:self.derived.proxy(asset.project_id,asset.id,source,cancel=cancel)}[kind]
+        self.job=MediaJobThread(task,self); self.job.succeeded.connect(self._job_done); self.job.failed.connect(self._job_failed); self.progress.setVisible(True); self.cancel_button.setEnabled(True); self.job.start()
+    def _cancel_job(self):
+        if self.job and self.job.isRunning(): self.job.cancel(); self.cancel_button.setEnabled(False)
+    def _job_done(self,path): self.progress.setVisible(False); self.cancel_button.setEnabled(False); QMessageBox.information(self,"Media job complete",f"Generated file:\n{path}")
+    def _job_failed(self,message): self.progress.setVisible(False); self.cancel_button.setEnabled(False); QMessageBox.warning(self,"Media job failed",message)
