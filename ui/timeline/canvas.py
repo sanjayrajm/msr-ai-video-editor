@@ -42,7 +42,7 @@ class TimelineView(QGraphicsView):
         item=self.itemAt(event.position().toPoint())
         while item and item.data(0) is None: item=item.parentItem()
         if item and item.data(0):
-            self._drag=(str(item.data(0)),str(item.data(1)),event.position().x(),int(item.rect().x()))
+            self._drag=(str(item.data(0)),str(item.data(1)),event.position().x(),int(item.sceneBoundingRect().x()))
             self.clipActivated.emit(self._drag[1],self._drag[0])
         super().mousePressEvent(event)
     def mouseReleaseEvent(self,event):
