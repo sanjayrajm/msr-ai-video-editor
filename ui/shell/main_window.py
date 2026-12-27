@@ -24,6 +24,32 @@ class MainWindow(QMainWindow):
         self.setCentralWidget(central); self.setStatusBar(QStatusBar()); self.statusBar().showMessage("Ready")
         self._apply_theme(); self._refresh_recent()
         self.timer=QTimer(self); self.timer.timeout.connect(self._autosave); self.timer.start(self.settings.autosave_interval_seconds*1000)
+        self._check_recovery()
+
+
+    def _check_recovery(self):
+        snapshots = self.projects.find_recovery()
+        if not snapshots:
+            return
+        snapshot = snapshots[0]
+        choice = QMessageBox.question(
+            self, "Recover autosave",
+            "A valid autosave snapshot was found from a previous session. Restore it as a new project file?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+        )
+        if choice != QMessageBox.StandardButton.Yes:
+            return
+        suggested = Path.home() / (snapshot.stem.replace(".autosave", "") + "_recovered.msrproj")
+        target, _ = QFileDialog.getSaveFileName(
+            self, "Save recovered project", str(suggested), "MSR Project (*.msrproj)"
+        )
+        if not target:
+            return
+        try:
+            project = self.projects.recover(snapshot, Path(target))
+            self._show_project(project.name)
+        except Exception as exc:
+            QMessageBox.critical(self, "Recovery failed", str(exc))
 
     def _apply_theme(self): self.setStyleSheet(DARK_STYLESHEET if self.settings.theme=="dark" else LIGHT_STYLESHEET)
     def _refresh_recent(self):
