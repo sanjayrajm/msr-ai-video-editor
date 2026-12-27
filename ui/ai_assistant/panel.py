@@ -134,13 +134,16 @@ class AIAssistantPanel(QWidget):
         try: plan.reject(); self._show_plan(plan.id)
         except ValueError as exc: QMessageBox.warning(self, "Plan cannot be rejected", str(exc))
     def refresh_jobs(self) -> None:
-        snapshots = self.manager.list_jobs(); self.jobs.clear()
+        selected_row = self.jobs.currentRow(); snapshots = self.manager.list_jobs(); self.jobs.clear()
         for snap in snapshots:
             summary = f"{snap.name} · {snap.state.value} · {snap.progress:.0%} · {snap.message}"
             if snap.state is JobState.FAILED and snap.error: summary += f" · {snap.error}"
             self.jobs.addItem(summary)
         active = sum(s.state in {JobState.QUEUED, JobState.RUNNING, JobState.CANCELLING} for s in snapshots)
-        if snapshots: self._show_job(self.jobs.currentRow() if self.jobs.currentRow() >= 0 else len(snapshots) - 1)
+        if snapshots:
+            row = selected_row if 0 <= selected_row < len(snapshots) else len(snapshots) - 1
+            self.jobs.setCurrentRow(row)
+            self._show_job(row)
         self.status.setText(f"{active} active job(s) · {len(snapshots)} job(s) in this session")
     def cancel_selected(self) -> None:
         row = self.jobs.currentRow(); snapshots = self.manager.list_jobs()
