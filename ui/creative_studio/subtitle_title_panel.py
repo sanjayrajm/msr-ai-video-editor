@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
 
 from creative.subtitles.formats import SubtitleCue, export_ass, export_srt, parse_ass, parse_srt
 from creative.titles.models import TitleOverlay, TitleTemplate
+from creative.render.ffmpeg import render_with_subtitles
 
 
 class SubtitleTitlePanel(QWidget):
@@ -30,7 +31,8 @@ class SubtitleTitlePanel(QWidget):
         for label, callback in (("Import SRT / ASS", self.import_subtitles),
                                 ("Export SRT", lambda: self.export_subtitles("srt")),
                                 ("Export ASS", lambda: self.export_subtitles("ass")),
-                                ("Add cue", self.add_cue), ("Remove cue", self.remove_cue)):
+                                ("Add cue", self.add_cue), ("Remove cue", self.remove_cue),
+                                ("Burn subtitles into video", self.render_subtitled_video)):
             button = QPushButton(label)
             button.clicked.connect(callback)
             actions.addWidget(button)
@@ -134,6 +136,34 @@ class SubtitleTitlePanel(QWidget):
             self.status.setText(f"Exported {len(cues)} subtitle cue(s) to {path}.")
         except Exception as exc:
             QMessageBox.warning(self, "Subtitle export failed", str(exc))
+
+
+    def render_subtitled_video(self) -> None:
+        """Render the edited subtitle table into a separate video file."""
+        try:
+            cues = self._read_table()
+            if not cues:
+                raise ValueError("Add or import subtitle cues before rendering.")
+            source, _ = QFileDialog.getOpenFileName(
+                self, "Choose source video", "", "Video files (*.mp4 *.mov *.mkv *.avi *.webm);;All files (*)"
+            )
+            if not source:
+                return
+            suggested = str(Path(source).with_name(Path(source).stem + "-subtitled.mp4"))
+            destination, _ = QFileDialog.getSaveFileName(
+                self, "Save subtitled video", suggested, "MP4 video (*.mp4)"
+            )
+            if not destination:
+                return
+            if not destination.lower().endswith(".mp4"):
+                destination += ".mp4"
+            self.status.setText("Rendering subtitles into a new video…")
+            result = render_with_subtitles(source, destination, cues)
+            self.status.setText(f"Subtitle render complete: {result}")
+            QMessageBox.information(self, "Render complete", f"Subtitled video saved to:\n{result}")
+        except Exception as exc:
+            self.status.setText("Subtitle render failed.")
+            QMessageBox.warning(self, "Subtitle render failed", str(exc))
 
     def add_cue(self) -> None:
         row = self.table.rowCount()
