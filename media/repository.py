@@ -18,6 +18,10 @@ class MediaRepository:
         sql="SELECT * FROM media_assets WHERE import_status='missing'"; args=[]
         if project_id: sql+=" AND project_id=?"; args.append(project_id)
         return [MediaAsset.from_row(r) for r in self.connection.execute(sql,args)]
+    def set_derived(self, asset_id: str, kind: str, path: str) -> None:
+        column={"thumbnail":"thumbnail_path","waveform":"waveform_path","proxy":"proxy_path"}.get(kind)
+        if not column: raise ValueError(f"Unknown derived media kind: {kind}")
+        with self.connection: self.connection.execute(f"UPDATE media_assets SET {column}=? WHERE id=?",(path,asset_id))
     def mark_missing(self, asset_id: str) -> None:
         with self.connection: self.connection.execute("UPDATE media_assets SET import_status='missing' WHERE id=?",(asset_id,))
     def relink(self, asset_id: str, path: str, fingerprint: str, metadata_json: str) -> None:
