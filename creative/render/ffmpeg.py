@@ -108,3 +108,74 @@ def render_with_subtitles(source: str | Path, destination: str | Path,
     except Exception:
         temporary.unlink(missing_ok=True)
         raise
+
+
+def render_with_titles(source: str | Path, destination: str | Path,
+                       titles: list["TitleOverlay"], fps: float = 30.0,
+                       cancel: Callable[[], bool] | None = None,
+                       ffmpeg: str | None = None, video_codec: str = "libx264",
+                       crf: int = 18, preset: str = "medium") -> Path:
+    """Render frame-timed title overlays into a new video using FFmpeg drawtext.
+
+    Overlay text is written to temporary text files instead of being interpolated
+    into the FFmpeg filter expression, preventing filter injection from user text.
+    Frame positions are converted to seconds using the supplied sequence frame rate.
+    """
+    import math
+    from creative.titles.models import TitleOverlay
+
+    if not titles:
+        raise CreativeRenderError("At least one title overlay is required")
+    if not math.isfinite(fps) or not 0 < fps <= 240:
+        raise CreativeRenderError("FPS must be greater than 0 and at most 240")
+    if video_codec not in {"libx264", "libx265"}:
+        raise CreativeRenderError("Unsupported video codec")
+    if not 0 <= crf <= 51:
+        raise CreativeRenderError("CRF must be between 0 and 51")
+    if preset not in {"ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"}:
+        raise CreativeRenderError("Unsupported encoding preset")
+    if any(not isinstance(title, TitleOverlay) for title in titles):
+        raise CreativeRenderError("All title entries must be TitleOverlay instances")
+
+    source_path, target, executable, temporary = _prepare_output(source, destination, ffmpeg)
+    try:
+        with tempfile.TemporaryDirectory(prefix="msr-titles-") as folder:
+            filters: list[str] = []
+            for index, title in enumerate(titles):
+                template = title.template
+                text_path = Path(folder) / f"title-{index}.txt"
+                text_path.write_text(title.text.replace("\\r\\n", "\\n").replace("\\r", "\\n"),
+                                     encoding="utf-8")
+                font_size = template.font_size if template else 64
+                color = template.color if template else "#FFFFFF"
+                alignment = template.alignment if template else "center"
+                font_color = color[:7]
+                x_expression = {
+                    "left": f"w*{title.x:.8f}",
+                    "center": f"w*{title.x:.8f}-text_w/2",
+                    "right": f"w*{title.x:.8f}-text_w",
+                }[alignment]
+                y_expression = f"h*{title.y:.8f}-text_h/2"
+                start_seconds = title.start_frame / fps
+                end_seconds = title.end_frame / fps
+                enable = f"between(t\\,{start_seconds:.8f}\\,{end_seconds:.8f})"
+                item = (
+                    "drawtext=textfile=" + _escape_filter_path(text_path)
+                    + f":fontcolor={font_color}:fontsize={font_size}"
+                    + f":x={x_expression}:y={y_expression}:enable='{enable}'"
+                )
+                if template and template.background_color[-2:] != "00" and len(template.background_color) == 9:
+                    item += f":box=1:boxcolor={template.background_color[:7]}@{int(template.background_color[7:9], 16) / 255:.3f}:boxborderw=12"
+                elif template and len(template.background_color) == 7 and template.background_color.upper() != "#000000":
+                    item += f":box=1:boxcolor={template.background_color}:boxborderw=12"
+                filters.append(item)
+
+            args = [executable, "-hide_banner", "-nostdin", "-y", "-i", str(source_path),
+                    "-vf", ",".join(filters), "-c:v", video_codec, "-preset", preset,
+                    "-crf", str(crf), "-c:a", "aac", "-b:a", "192k",
+                    "-movflags", "+faststart", str(temporary)]
+            return _run_atomic(args, temporary, target, cancel,
+                               "FFmpeg title render failed; verify FFmpeg has the drawtext filter enabled.")
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
