@@ -59,3 +59,42 @@ def snapping_points(sequence: Sequence,exclude_clip_id: str | None=None) -> list
             if clip.id!=exclude_clip_id: points.update((clip.position,clip.end))
     points.update(marker.frame for marker in sequence.markers)
     return sorted(points)
+
+def slip_clip(track: Track,clip_id: str,delta: int) -> None:
+    _editable(track); clip=find_clip(track,clip_id)
+    if clip.source_in+delta<0: raise ValueError("Slip would move source-in before frame zero")
+    clip.source_in+=delta; clip.source_out+=delta
+
+def roll_edit(track: Track,left_clip_id: str,right_clip_id: str,delta: int) -> None:
+    _editable(track); left=find_clip(track,left_clip_id); right=find_clip(track,right_clip_id)
+    if left.end!=right.position: raise ValueError("Roll edit requires adjacent clips")
+    if left.source_out+delta<=left.source_in or right.source_in+delta<0 or right.source_in+delta>=right.source_out:
+        raise ValueError("Roll edit would create an invalid source range")
+    left.source_out+=delta; right.source_in+=delta; right.position+=delta
+
+def slide_clip(track: Track,clip_id: str,delta: int) -> None:
+    _editable(track); clip=find_clip(track,clip_id)
+    previous=max((c for c in track.clips if c.end==clip.position),key=lambda c:c.end,default=None)
+    following=min((c for c in track.clips if c.position==clip.end),key=lambda c:c.position,default=None)
+    if previous is None or following is None: raise ValueError("Slide requires adjacent clips on both sides")
+    if clip.position+delta<previous.position+1 or clip.end+delta>following.end-1: raise ValueError("Slide would exceed neighboring clip handles")
+    if previous.source_out+delta<=previous.source_in or following.source_in+delta<0: raise ValueError("Slide would create invalid source ranges")
+    previous.source_out+=delta; clip.position+=delta; following.source_in+=delta
+
+def group_clips(tracks: list[Track],clip_ids: set[str],group_id: str) -> None:
+    found=[]
+    for track in tracks:
+        for clip in track.clips:
+            if clip.id in clip_ids: found.append(clip)
+    if len(found)!=len(clip_ids): raise KeyError("One or more clips to group were not found")
+    for clip in found: clip.group_id=group_id
+
+def set_keyframe(clip: Clip,property_name: str,frame: int,value: float,interpolation: str="linear") -> None:
+    if property_name not in {"volume","opacity"}: raise ValueError("Unsupported keyframe property")
+    if frame<0: raise ValueError("Keyframe frame cannot be negative")
+    from timeline.model.entities import Keyframe
+    keys=getattr(clip,property_name)
+    keys[:]=[key for key in keys if key.frame!=frame]
+    keys.append(Keyframe(frame,value,interpolation)); keys.sort(key=lambda key:key.frame
+
+)
