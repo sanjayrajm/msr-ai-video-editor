@@ -36,8 +36,6 @@ A modular, local-first desktop video editor for creators. The project is limited
 
 ## Phase 01 implementation
 
-Phase 01 source code is now present:
-
 - PySide6 desktop shell with New/Open/Save project actions.
 - Typed, validated user settings with TOML persistence.
 - SQLite metadata database and versioned migration.
@@ -84,9 +82,21 @@ FFmpeg and FFprobe must be installed separately and available on PATH for media 
 - Validated edit-plan schema with confidence, source ranges, warnings, and explicit approve/reject workflow.
 - Deterministic tests run without downloading model weights, cloud access or GPU hardware.
 
-Model-specific inference adapters and the interactive AI review UI are extension points; this phase establishes tested contracts and deterministic analysis foundations without bundling model weights or uploading media.
+Model-specific inference adapters and the interactive AI review UI are extension points; this phase establishes tested analysis foundations without bundling model weights or uploading media.
 
-## Phase 05 implementation (in progress)\n\n- Serializable non-destructive effect instances and parameter registry.\n- Frame-based cut, dissolve and directional wipe transition contracts.\n- Strict 3D `.cube` LUT parsing and trilinear sampling.\n- SRT parsing/export with validated millisecond timing.\n- Validated FFmpeg audio filter-chain generation for gain, fades, filters and compression.\n- Title/lower-third overlay models, thumbnail layout models and motion-graphics capability contracts.\n- Unit tests for the creative primitives. UI panels, ASS support, rendering adapters and project persistence integration remain in progress.\n\n## Architecture principles
+## Phase 05 implementation (in progress)
+
+- Serializable non-destructive effect instances and parameter registry.
+- Frame-based cut, dissolve and directional wipe transition contracts.
+- Strict 3D `.cube` LUT parsing and trilinear sampling.
+- SRT parsing/export with validated millisecond timing.
+- Validated FFmpeg audio filter-chain generation for gain, fades, high/low-pass filtering and compression.
+- Color correction model for exposure, contrast, saturation, temperature and tint, with FFmpeg filter generation.
+- Title/lower-third overlay models, thumbnail layout models and motion-graphics capability contracts.
+- Versioned JSON effect presets with path-safe IDs, atomic writes and round-trip loading.
+- UI panels, ASS support, full render integration and project persistence integration remain in progress.
+
+## Architecture principles
 
 - **Local-first:** source media remains on the user's machine by default.
 - **Modular:** UI, project model, persistence, media, AI and integrations are separated.
@@ -116,4 +126,4 @@ Run tests with `pytest` and lint with `ruff check .`.
 
 ## Current status
 
-**Phase 01–04 source foundations committed; runtime verification is still required.** Phase 04 provides deterministic AI-analysis primitives and provider contracts. Optional local Whisper/OpenCV adapters and the AI Assistant review workspace are now included; model selection/download UX, persistent job/plan history and broader object-detection models remain future integration work. Phases 05–08 remain planned.
+**Phase 01–04 foundations and Phase 05 creative engine foundations are committed; runtime verification is still required.** Phase 05 now includes color filter generation and persistent effect preset storage, but creator-facing panels and full rendering integration are not complete.
