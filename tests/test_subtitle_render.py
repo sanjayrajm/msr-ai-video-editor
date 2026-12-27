@@ -38,7 +38,7 @@ def test_subtitle_render_burns_srt_to_new_video_and_keeps_source(tmp_path):
 def test_subtitle_render_rejects_empty_cues(tmp_path):
     source = tmp_path / "source.mp4"
     source.write_bytes(b"original")
-    with pytest.raises(CreativeRenderError, match="at least one"):
+    with pytest.raises(CreativeRenderError, match="(?i)at least one"):
         render_with_subtitles(source, tmp_path / "out.mp4", [], ffmpeg="ffmpeg")
 
 
