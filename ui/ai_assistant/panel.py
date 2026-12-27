@@ -4,7 +4,7 @@ from pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget
 from ai.models import JobState
-from ai.edit_plans.plans import EditPlan, PlanState
+from ai.edit_plans.plans import EditPlan
 from ai.orchestrator.manager import AIJobManager
 
 class AIAssistantPanel(QWidget):
