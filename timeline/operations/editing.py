@@ -1,8 +1,8 @@
 """Frame-based clip editing and snapping operations."""
 from __future__ import annotations
-from timeline.model.entities import Clip,Track,Sequence
+from timeline.model.entities import Clip,Track,Sequence\nfrom fractions import Fraction
 
-def _editable(track: Track):
+def seconds_to_frames(seconds: Fraction | float,sequence: Sequence) -> int:\n    return round(Fraction(str(seconds))*sequence.frame_rate)\n\ndef frames_to_seconds(frames: int,sequence: Sequence) -> Fraction:\n    return Fraction(frames*sequence.fps_den,sequence.fps_num)\n\ndef _editable(track: Track):
     if track.locked: raise PermissionError(f"Track '{track.name}' is locked")
 
 def insert_clip(track: Track,clip: Clip) -> None:
