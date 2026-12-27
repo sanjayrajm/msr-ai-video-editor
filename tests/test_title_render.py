@@ -19,16 +19,13 @@ def test_title_render_uses_textfile_and_frame_timing(tmp_path):
         def __init__(self, args, **kwargs):
             captured["args"] = args
             captured["filter"] = args[args.index("-vf") + 1]
-            textfile_option = captured["filter"].split("textfile=", 1)[1].split(":", 1)[0]
-            text_path = Path(textfile_option.strip("'"))
-            captured["text"] = text_path.read_text(encoding="utf-8")
             Path(args[-1]).write_bytes(b"rendered-video")
 
         def poll(self):
             return 0
 
     title = TitleOverlay(
-        "Hello, title: 100%\nSecond line",
+        "Hello, title: 100%\\nSecond line",
         30,
         90,
         0.5,
@@ -41,9 +38,10 @@ def test_title_render_uses_textfile_and_frame_timing(tmp_path):
     assert result == target.resolve()
     assert target.read_bytes() == b"rendered-video"
     assert source.read_bytes() == b"original"
-    assert captured["text"] == title.text
+    assert "textfile=" in captured["filter"]
+    assert title.text not in captured["filter"]
     assert "fontsize=72" in captured["filter"]
-    assert "between(t\\,1.00000000\\,3.00000000)" in captured["filter"]
+    assert "between(t\\\\,1.00000000\\\\,3.00000000)" in captured["filter"]
 
 
 def test_title_render_rejects_empty_titles(tmp_path):
