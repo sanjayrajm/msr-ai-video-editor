@@ -60,7 +60,7 @@ class MediaBrowserPanel(QWidget):
         if kind in {"thumbnail","proxy"} and asset.media_type!="video": QMessageBox.information(self,"Not video media","Select a video asset for this operation."); return
         source=Path(asset.original_path)
         task={"thumbnail":lambda cancel:self.derived.thumbnail(asset.project_id,asset.id,source,cancel=cancel),"waveform":lambda cancel:self.derived.waveform(asset.project_id,asset.id,source,cancel=cancel),"proxy":lambda cancel:self.derived.proxy(asset.project_id,asset.id,source,cancel=cancel)}[kind]
-        self.job=MediaJobThread(task,self); self.job.succeeded.connect(self._job_done); self.job.failed.connect(self._job_failed); self.progress.setVisible(True); self.cancel_button.setEnabled(True); self.job.start()
+        self._active_asset_id=asset.id; self._active_kind=kind; self.job=MediaJobThread(task,self); self.job.succeeded.connect(self._job_done); self.job.failed.connect(self._job_failed); self.progress.setVisible(True); self.cancel_button.setEnabled(True); self.job.start()
     def _cancel_job(self):
         if self.job and self.job.isRunning(): self.job.cancel(); self.cancel_button.setEnabled(False)
     def _job_done(self,path): self.progress.setVisible(False); self.cancel_button.setEnabled(False); QMessageBox.information(self,"Media job complete",f"Generated file:\n{path}")
