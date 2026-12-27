@@ -25,7 +25,8 @@ class Clip:
     name: str="Clip"
     enabled: bool=True
     volume: list[Keyframe]=field(default_factory=list)
-    opacity: list[Keyframe]=field(default_factory=list)\n    group_id: str | None=None
+    opacity: list[Keyframe]=field(default_factory=list)
+    group_id: str | None=None
     @property
     def duration(self) -> int: return self.source_out-self.source_in
     @property
@@ -76,6 +77,7 @@ class Sequence:
     tracks: list[Track]=field(default_factory=list)
     markers: list[Marker]=field(default_factory=list)
     transitions: list[Transition]=field(default_factory=list)
+    nested_sequences: list[dict[str,Any]]=field(default_factory=list)
     schema_version: int=TIMELINE_SCHEMA_VERSION
     @property
     def frame_rate(self) -> Fraction: return Fraction(self.fps_num,self.fps_den)
