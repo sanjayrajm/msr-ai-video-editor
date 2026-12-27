@@ -17,7 +17,7 @@ class MainWindow(QMainWindow):
         self.projects=projects; self.diagnostics=diagnostics; self.media_repository=media_repository; self.media_importer=media_importer
         self.setWindowTitle("MSR AI Video Editor"); self.resize(1360,850); self.setMinimumSize(1000,650)
         central=QWidget(); root=QVBoxLayout(central)
-        root.addWidget(QLabel("<h1>MSR AI Video Editor</h1><p>Editing workspace · Phase 03</p>"))
+        root.addWidget(QLabel("<h1>MSR AI Video Editor</h1><p>Editing workspace · Phase 04 AI</p>"))
         actions=QHBoxLayout()
         for label,callback in [("New Project",self._new_project),("Open Project",self._open_project),("Save Project",self._save_project),("Settings",self._settings),("System Diagnostics",self._diagnostics),("About",self._about)]:
             button=QPushButton(label); button.clicked.connect(callback); actions.addWidget(button)
@@ -26,7 +26,7 @@ class MainWindow(QMainWindow):
         self.media_panel=MediaBrowserPanel(media_repository,media_importer) if media_repository and media_importer else QWidget()
         self.preview=PreviewPlayer(); media_page=QWidget(); ml=QVBoxLayout(media_page); ml.addWidget(self.media_panel,3); ml.addWidget(self.preview,2); self.tabs.addTab(media_page,"Media & Preview")
         self.timeline_panel=TimelinePanel(media_repository) if media_repository else QWidget(); self.tabs.addTab(self.timeline_panel,"Timeline")
-        self.ai_panel=AIAssistantPanel(self); self.tabs.addTab(self.ai_panel,"AI Assistant")
+        self.ai_panel=AIAssistantPanel(self, self.timeline_panel.apply_ai_plan if hasattr(self.timeline_panel, "apply_ai_plan") else None); self.tabs.addTab(self.ai_panel,"AI Assistant")
         if hasattr(self.media_panel,"asset_selected"): self.media_panel.asset_selected.connect(self.preview.open_media)
         self.setCentralWidget(central); self.setStatusBar(QStatusBar()); self.statusBar().showMessage("Ready")
         self._apply_theme(); self._refresh_recent(); self.timer=QTimer(self); self.timer.timeout.connect(self._autosave); self.timer.start(self.settings.autosave_interval_seconds*1000); self._check_recovery()
