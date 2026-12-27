@@ -96,3 +96,22 @@ def test_job_manager_cooperative_cancellation():
             time.sleep(.01)
         assert manager.snapshot(job).state is JobState.CANCELLED
     finally: manager.shutdown()
+
+def test_voice_activity_and_vision_detection_contracts():
+    from ai.audio_analysis.voice_activity import detect_voice_activity
+    from ai.vision.detection import Detection
+    active = detect_voice_activity([0.0] * 10 + [0.5] * 30 + [0.0] * 10, 10, threshold=0.1, window_seconds=0.5, min_duration=1.0)
+    assert len(active) == 1 and active[0].start == 1.0
+    detection = Detection(1.0, "person", 0.9, (0.1, 0.1, 0.2, 0.3))
+    assert detection.label == "person"
+    with pytest.raises(ValueError): Detection(1.0, "person", 0.9, (0.9, 0.1, 0.2, 0.3))
+
+def test_smart_edit_rules_create_suggestions_not_timeline_mutations():
+    from ai.edit_plans.rules import highlight_edit_plan
+    from ai.highlights.scoring import HighlightCandidate
+    from ai.models import TimeRange
+    candidate = HighlightCandidate(TimeRange(2.0, 4.0), 0.9, ("motion=0.90",))
+    plan = highlight_edit_plan("smart-1", "asset-1", [candidate], 30, 1, MODEL)
+    assert plan.suggestions[0].timeline_position == 60
+    assert plan.suggestions[0].operation == "highlight"
+    assert plan.state is PlanState.PROPOSED
