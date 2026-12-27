@@ -27,7 +27,11 @@ class TimelineValidator:
                 if known_media_ids is not None and clip.media_id not in known_media_ids: issues.append(ValidationIssue("missing_media",f"Clip {clip.name} references missing media {clip.media_id}",track.id,clip.id))
                 if i and ordered[i-1].end>clip.position: issues.append(ValidationIssue("clip_overlap",f"Clips {ordered[i-1].name} and {clip.name} overlap on track {track.name}",track.id,clip.id))
                 for key in clip.volume+clip.opacity:
-                    if key.frame<0: issues.append(ValidationIssue("invalid_keyframe","Keyframe frame cannot be negative",track.id,clip.id))
+                    if key.frame<0 or key.frame>clip.duration: issues.append(ValidationIssue("invalid_keyframe","Keyframe frame must be within clip duration",track.id,clip.id))
+        clip_ids={clip.id for track in sequence.tracks for clip in track.clips}
+        for transition in sequence.transitions:
+            if transition.duration<=0: issues.append(ValidationIssue("invalid_transition","Transition duration must be positive"))
+            if transition.left_clip_id not in clip_ids or transition.right_clip_id not in clip_ids: issues.append(ValidationIssue("missing_transition_clip","Transition references a missing clip"))
         for marker in sequence.markers:
             if marker.frame<0: issues.append(ValidationIssue("invalid_marker","Marker frame cannot be negative"))
         return issues
