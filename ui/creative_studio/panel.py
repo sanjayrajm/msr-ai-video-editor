@@ -61,7 +61,7 @@ class CreativeStudioPanel(QWidget):
         self.fade_out_start = self._spin(0, 86400, 0, 0.1)
         self.highpass = self._spin(0, 20000, 0, 10)
         self.lowpass = self._spin(0, 20000, 0, 10)
-        self.compressor = self._spin(-60, 0, -18, 1)
+        self.compressor = self._spin(-60, 0, -60, 1)
         for label, control in (("Gain (dB)", self.gain), ("Fade in (sec)", self.fade_in),
                                ("Fade out (sec)", self.fade_out), ("Fade out starts (sec)", self.fade_out_start),
                                ("High-pass (Hz, 0=off)", self.highpass), ("Low-pass (Hz, 0=off)", self.lowpass),
@@ -139,7 +139,7 @@ class CreativeStudioPanel(QWidget):
                   "saturation": settings.saturation, "temperature": settings.temperature, "tint": settings.tint}
         effect = EffectInstance("color-grade", "color-correction",
                                 {key: EffectParameter(key, value) for key, value in values.items()})
-        preset_id = "".join(ch.lower() if ch.isalnum() else "-" for ch in name).strip("-")
+        preset_id = "".join(ch.lower() if ch.isascii() and ch.isalnum() else "-" for ch in name).strip("-")
         preset_id = "-".join(part for part in preset_id.split("-") if part)
         if not preset_id:
             QMessageBox.warning(self, "Invalid preset name", "Enter a name containing letters or numbers.")
