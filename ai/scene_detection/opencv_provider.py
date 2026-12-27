@@ -5,7 +5,7 @@ from ai.models import ModelInfo
 from ai.scene_detection.detector import SceneBoundary, detect_scene_boundaries
 
 class OpenCVSceneProvider:
-    def __init__(self, threshold: float = 0.35, min_gap: float = 0.5, sample_every_seconds: float = 0.25):
+    def __init__(self, threshold: float = 0.02, min_gap: float = 0.5, sample_every_seconds: float = 0.25):
         if sample_every_seconds <= 0: raise ValueError("sample_every_seconds must be positive")
         try: import cv2
         except ImportError as exc: raise RuntimeError("Install optional OpenCV with: pip install -e '.[ai-vision]'") from exc
