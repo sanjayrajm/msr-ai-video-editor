@@ -4,7 +4,7 @@ from pathlib import Path
 from ai.models import ModelInfo
 from ai.speech.transcription import SpeechProvider, Transcription, TranscriptSegment, Word
 
-class WhisperProvider:
+class WhisperProvider(SpeechProvider):
     def __init__(self, model_path: str | Path, model_name: str = "Whisper local", version: str = "unknown", license_name: str = "See model card", device: str = "cpu", compute_type: str = "int8", allow_download: bool = False):
         self.model_path = str(model_path)
         self.device, self.compute_type = device, compute_type
