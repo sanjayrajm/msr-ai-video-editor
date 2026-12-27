@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
 
 from creative.audio.filters import AudioSettings, build_audio_filter
 from creative.color import ColorCorrection, build_color_filter
-from creative.render import CreativeRenderError, render_audio
+from creative.render import CreativeRenderError, render_audio\nfrom creative.render.ffmpeg import render_with_color_grade
 from creative.lut.cube import load_cube
 from creative.effects.models import EffectInstance, EffectParameter
 from creative.presets import EffectPreset, PresetStore
@@ -21,7 +21,7 @@ class CreativeStudioPanel(QWidget):
 
     def __init__(self, parent=None, preset_directory: str | Path | None = None):
         super().__init__(parent)
-        self.loaded_lut = None
+        self.loaded_lut = None\n        self.loaded_lut_path: Path | None = None
         self.preset_store = PresetStore(preset_directory or Path.home() / ".msr-video-editor" / "presets")
         root = QVBoxLayout(self)
         root.addWidget(QLabel("<h2>Creative Studio</h2><p>Color grading · LUT inspection · audio processing</p>"))
@@ -40,10 +40,10 @@ class CreativeStudioPanel(QWidget):
         color_actions = QHBoxLayout()
         self.lut_button = QPushButton("Import .cube LUT")
         self.lut_button.clicked.connect(self.import_lut)
-        self.preset_save_button = QPushButton("Save color preset")
+        self.color_render_button = QPushButton("Render color-graded video…")\n        self.color_render_button.clicked.connect(self.render_color_video)\n        self.preset_save_button = QPushButton("Save color preset")
         self.preset_save_button.clicked.connect(self.save_color_preset)
         color_actions.addWidget(self.lut_button)
-        color_actions.addWidget(self.preset_save_button)
+        color_actions.addWidget(self.preset_save_button)\n        color_actions.addWidget(self.color_render_button)
         color_form.addRow(color_actions)
         self.lut_status = QLabel("No LUT loaded. LUT parsing is available; preview/render application is not wired yet.")
         self.lut_status.setWordWrap(True)
