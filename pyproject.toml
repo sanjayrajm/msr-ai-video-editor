@@ -18,7 +18,7 @@ msr-video-editor = "app.main:main"
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["app*", "core*", "project*", "storage*", "system*", "ui*"]
+include = ["app*", "core*", "media*", "project*", "storage*", "system*", "ui*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
