@@ -10,6 +10,7 @@ from ui.preview.player import PreviewPlayer
 from ui.timeline.panel import TimelinePanel
 from ui.ai_assistant.panel import AIAssistantPanel
 from ui.creative_studio.panel import CreativeStudioPanel
+from ui.creative_studio.subtitle_title_panel import SubtitleTitlePanel
 logger=logging.getLogger(__name__)
 
 class MainWindow(QMainWindow):
@@ -30,6 +31,8 @@ class MainWindow(QMainWindow):
         self.ai_panel=AIAssistantPanel(self, self.timeline_panel.apply_ai_plan if hasattr(self.timeline_panel, "apply_ai_plan") else None, lambda: self.media_repository.list_for_project(self.projects.current.id) if self.media_repository and self.projects.current else [], lambda: getattr(self.timeline_panel, "sequence", None)); self.tabs.addTab(self.ai_panel,"AI Assistant")
         self.creative_panel=CreativeStudioPanel(self)
         self.tabs.addTab(self.creative_panel,"Creative Studio")
+        self.subtitle_title_panel=SubtitleTitlePanel(self)
+        self.tabs.addTab(self.subtitle_title_panel,"Subtitles & Titles")
         if hasattr(self.media_panel,"asset_selected"): self.media_panel.asset_selected.connect(self.preview.open_media)
         self.setCentralWidget(central); self.setStatusBar(QStatusBar()); self.statusBar().showMessage("Ready")
         self._apply_theme(); self._refresh_recent(); self.timer=QTimer(self); self.timer.timeout.connect(self._autosave); self.timer.start(self.settings.autosave_interval_seconds*1000); self._check_recovery()
