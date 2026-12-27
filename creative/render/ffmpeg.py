@@ -41,7 +41,7 @@ def render_audio(source: str | Path, destination: str | Path, settings: AudioSet
             "-c:a", "aac", "-b:a", "192k", str(temporary)]
     try:
         process = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                   stderr=subprocess.PIPE, text=True)
+                                   stderr=subprocess.DEVNULL, text=True)
         while process.poll() is None:
             if cancel and cancel():
                 process.terminate()
@@ -53,8 +53,7 @@ def render_audio(source: str | Path, destination: str | Path, settings: AudioSet
                 raise CreativeRenderError("Audio render cancelled")
             time.sleep(0.1)
         if process.returncode:
-            detail = process.stderr.read()[-2000:] if process.stderr else ""
-            raise CreativeRenderError(f"FFmpeg audio render failed: {detail.strip()}")
+            raise CreativeRenderError("FFmpeg audio render failed; check the source media and FFmpeg installation.")
         if not temporary.exists() or temporary.stat().st_size == 0:
             raise CreativeRenderError("FFmpeg completed without producing an output file")
         os.replace(temporary, target)
