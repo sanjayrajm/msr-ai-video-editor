@@ -2,7 +2,7 @@
 import time
 import pytest
 from ai.models import JobState, ModelInfo, TimeRange
-from ai.orchestrator.manager import AIJobManager, JobCancelled
+from ai.orchestrator.manager import AIJobManager
 from ai.audio_analysis.silence import detect_silence
 from ai.scene_detection.detector import detect_scene_boundaries
 from ai.speech.transcription import Word, TranscriptSegment, Transcription, find_filler_words
