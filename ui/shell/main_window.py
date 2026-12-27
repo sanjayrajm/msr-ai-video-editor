@@ -11,6 +11,7 @@ from ui.timeline.panel import TimelinePanel
 from ui.ai_assistant.panel import AIAssistantPanel
 from ui.creative_studio.panel import CreativeStudioPanel
 from ui.creative_studio.subtitle_title_panel import SubtitleTitlePanel
+from ui.creative_studio.thumbnail_panel import ThumbnailCreatorPanel
 logger=logging.getLogger(__name__)
 
 class MainWindow(QMainWindow):
@@ -33,6 +34,8 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.creative_panel,"Creative Studio")
         self.subtitle_title_panel=SubtitleTitlePanel(self)
         self.tabs.addTab(self.subtitle_title_panel,"Subtitles & Titles")
+        self.thumbnail_panel=ThumbnailCreatorPanel(self)
+        self.tabs.addTab(self.thumbnail_panel,"Thumbnail Creator")
         if hasattr(self.media_panel,"asset_selected"): self.media_panel.asset_selected.connect(self.preview.open_media)
         self.setCentralWidget(central); self.setStatusBar(QStatusBar()); self.statusBar().showMessage("Ready")
         self._apply_theme(); self._refresh_recent(); self.timer=QTimer(self); self.timer.timeout.connect(self._autosave); self.timer.start(self.settings.autosave_interval_seconds*1000); self._check_recovery()
