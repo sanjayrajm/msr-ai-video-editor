@@ -1,5 +1,5 @@
 """Desktop AI job monitor and explicit edit-plan review panel."""
-from __future__ import annotations
+from __future__ import annotations\nfrom pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget
 from ai.models import JobState
@@ -13,7 +13,7 @@ class AIAssistantPanel(QWidget):
         root = QVBoxLayout(self)
         root.addWidget(QLabel("<h2>AI Assistant</h2><p>Local-first analysis · review every proposed edit before approval</p>"))
         split = QSplitter(); jobs_widget = QWidget(); jl = QVBoxLayout(jobs_widget); jl.addWidget(QLabel("Analysis jobs"))
-        self.jobs = QListWidget(); jl.addWidget(self.jobs); job_actions = QHBoxLayout()
+        self.jobs = QListWidget(); self.jobs.currentRowChanged.connect(self._show_job); jl.addWidget(self.jobs); self.job_details = QLabel("Select a job to inspect its result."); self.job_details.setWordWrap(True); jl.addWidget(self.job_details); job_actions = QHBoxLayout()
         scene = QPushButton("Scan scenes"); scene.clicked.connect(self.scan_scenes); job_actions.addWidget(scene)
         speech = QPushButton("Transcribe audio"); speech.clicked.connect(self.transcribe_audio); job_actions.addWidget(speech)
         refresh = QPushButton("Refresh jobs"); refresh.clicked.connect(self.refresh_jobs); job_actions.addWidget(refresh)
@@ -25,13 +25,29 @@ class AIAssistantPanel(QWidget):
         split.addWidget(jobs_widget); split.addWidget(plans_widget); root.addWidget(split)
         self.status = QLabel("No AI jobs running. Model downloads are never started automatically."); root.addWidget(self.status)
         self._timer = QTimer(self); self._timer.timeout.connect(self.refresh_jobs); self._timer.start(1000)
+    def _show_job(self, row: int) -> None:
+        snapshots = self.manager.list_jobs()
+        if row < 0 or row >= len(snapshots): self.job_details.setText("Select a job to inspect its result."); return
+        snap = snapshots[row]
+        lines = [f"Job: {snap.name}", f"State: {snap.state.value}", f"Progress: {snap.progress:.0%}", f"Message: {snap.message}"]
+        if snap.error: lines.append(f"Error: {snap.error}")
+        result = snap.result
+        if isinstance(result, list):
+            lines.append(f"Results: {len(result)}")
+            lines.extend(str(item) for item in result[:50])
+        elif hasattr(result, "segments"):
+            lines.append(f"Language: {result.language or 'unknown'}")
+            for segment in result.segments[:50]: lines.append(f"{segment.start:.2f}s–{segment.end:.2f}s  {segment.text}")
+        elif result is not None: lines.append(str(result))
+        self.job_details.setText("\\n".join(lines))
+
     def scan_scenes(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Select video for scene analysis", "", "Video files (*.mp4 *.mov *.mkv *.avi *.webm);;All files (*)")
         if not path: return
         try:
             from ai.scene_detection.opencv_provider import OpenCVSceneProvider
             provider = OpenCVSceneProvider()
-            job = self.manager.submit("Scene detection · " + path.rsplit("/", 1)[-1], lambda ctx: (ctx.report(0.05, "Scanning video frames"), provider.detect(path))[1])
+            job = self.manager.submit("Scene detection · " + Path(path).name, lambda ctx: (ctx.report(0.05, "Scanning video frames"), provider.detect(path))[1])
             self.status.setText(f"Scene analysis job queued: {job}")
         except Exception as exc: QMessageBox.warning(self, "Scene analysis unavailable", str(exc))
 
@@ -76,7 +92,7 @@ class AIAssistantPanel(QWidget):
             summary = f"{snap.name} · {snap.state.value} · {snap.progress:.0%} · {snap.message}"
             if snap.state is JobState.FAILED and snap.error: summary += f" · {snap.error}"
             self.jobs.addItem(summary)
-        active = sum(s.state in {JobState.QUEUED, JobState.RUNNING, JobState.CANCELLING} for s in snapshots)
+        active = sum(s.state in {JobState.QUEUED, JobState.RUNNING, JobState.CANCELLING} for s in snapshots)\n        if snapshots: self._show_job(self.jobs.currentRow() if self.jobs.currentRow() >= 0 else len(snapshots) - 1)
         self.status.setText(f"{active} active job(s) · {len(snapshots)} job(s) in this session")
     def cancel_selected(self) -> None:
         row = self.jobs.currentRow(); snapshots = self.manager.list_jobs()
