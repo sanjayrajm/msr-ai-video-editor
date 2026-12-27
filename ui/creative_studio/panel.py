@@ -10,7 +10,8 @@ from PySide6.QtWidgets import (
 
 from creative.audio.filters import AudioSettings, build_audio_filter
 from creative.color import ColorCorrection, build_color_filter
-from creative.render import CreativeRenderError, render_audio\nfrom creative.render.ffmpeg import render_with_color_grade
+from creative.render import CreativeRenderError, render_audio
+from creative.render.ffmpeg import render_with_color_grade
 from creative.lut.cube import load_cube
 from creative.effects.models import EffectInstance, EffectParameter
 from creative.presets import EffectPreset, PresetStore
