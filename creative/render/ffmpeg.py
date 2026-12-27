@@ -179,3 +179,45 @@ def render_with_titles(source: str | Path, destination: str | Path,
     except Exception:
         temporary.unlink(missing_ok=True)
         raise
+
+
+def render_with_color_grade(source: str | Path, destination: str | Path,
+                            settings: "ColorCorrection", lut_path: str | Path | None = None,
+                            cancel: Callable[[], bool] | None = None,
+                            ffmpeg: str | None = None, video_codec: str = "libx264",
+                            crf: int = 18, preset: str = "medium") -> Path:
+    """Render color correction and an optional 3D .cube LUT into a new video.
+
+    The color correction filter is applied first, followed by the LUT when supplied.
+    LUT files are validated before FFmpeg is launched. The source is never overwritten.
+    """
+    from creative.color import ColorCorrection, build_color_filter
+    from creative.lut.cube import load_cube
+
+    if not isinstance(settings, ColorCorrection):
+        raise CreativeRenderError("Color settings must be a ColorCorrection instance")
+    if video_codec not in {"libx264", "libx265"}:
+        raise CreativeRenderError("Unsupported video codec")
+    if not 0 <= crf <= 51:
+        raise CreativeRenderError("CRF must be between 0 and 51")
+    if preset not in {"ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"}:
+        raise CreativeRenderError("Unsupported encoding preset")
+
+    filters = [build_color_filter(settings)]
+    if lut_path is not None:
+        lut_file = Path(lut_path).expanduser().resolve()
+        if not lut_file.is_file():
+            raise CreativeRenderError(f"LUT file does not exist: {lut_file}")
+        try:
+            load_cube(lut_file)
+        except (OSError, ValueError) as exc:
+            raise CreativeRenderError(f"Invalid 3D LUT: {exc}") from exc
+        filters.append("lut3d=file=" + _escape_filter_path(lut_file))
+
+    source_path, target, executable, temporary = _prepare_output(source, destination, ffmpeg)
+    args = [executable, "-hide_banner", "-nostdin", "-y", "-i", str(source_path),
+            "-map", "0:v:0", "-map", "0:a?", "-vf", ",".join(filters),
+            "-c:v", video_codec, "-preset", preset, "-crf", str(crf),
+            "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(temporary)]
+    return _run_atomic(args, temporary, target, cancel,
+                       "FFmpeg color render failed; verify FFmpeg has the lut3d filter enabled when using a LUT.")
