@@ -62,7 +62,11 @@ class AIJobManager:
                     snap = self._jobs[identifier]; snap.state = JobState.CANCELLED; snap.message = "Cancelled"
                 return
             except Exception as exc:
-                if attempt <= retries and not event.is_set(): continue
+                if event.is_set():
+                    with self._lock:
+                        snap = self._jobs[identifier]; snap.state = JobState.CANCELLED; snap.message = "Cancelled"
+                    return
+                if attempt <= retries: continue
                 with self._lock:
                     snap = self._jobs[identifier]; snap.state = JobState.FAILED
                     snap.error = f"{type(exc).__name__}: {exc}"; snap.message = "Failed"
