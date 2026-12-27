@@ -1,4 +1,5 @@
 import pytest
+from fractions import Fraction
 from timeline.model.entities import Clip,Sequence,Track
 from timeline.operations.editing import insert_clip,move_clip,trim_clip,split_clip,duplicate_clip,delete_clip,ripple_delete,snap_frame,snapping_points,slip_clip,roll_edit,slide_clip,group_clips,set_keyframe,seconds_to_frames,frames_to_seconds
 from timeline.validation.validator import TimelineValidator
@@ -13,7 +14,7 @@ def test_rational_timebase_and_frame_positions():
     seq,track,clip=setup()
     assert seq.frame_rate.numerator==30000 and seq.frame_rate.denominator==1001
     assert seconds_to_frames(1.0,seq)==30
-    assert frames_to_seconds(30,seq).numerator==1001
+    assert frames_to_seconds(30,seq)==Fraction(1001,1000)
     assert clip.end==100
 
 def test_split_duplicate_delete_and_ripple():
