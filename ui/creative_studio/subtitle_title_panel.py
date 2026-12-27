@@ -5,14 +5,14 @@ import json
 from pathlib import Path
 
 from PySide6.QtWidgets import (
-    QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout,
+    QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout, QGroupBox, QHBoxLayout, QInputDialog,
     QLabel, QLineEdit, QMessageBox, QPushButton, QTableWidget, QTableWidgetItem,
     QTextEdit, QVBoxLayout, QWidget,
 )
 
 from creative.subtitles.formats import SubtitleCue, export_ass, export_srt, parse_ass, parse_srt
 from creative.titles.models import TitleOverlay, TitleTemplate
-from creative.render.ffmpeg import render_with_subtitles
+from creative.render.ffmpeg import render_with_subtitles, render_with_titles
 
 
 class SubtitleTitlePanel(QWidget):
