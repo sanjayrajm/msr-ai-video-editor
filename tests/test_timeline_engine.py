@@ -12,6 +12,8 @@ def setup():
 def test_rational_timebase_and_frame_positions():
     seq,track,clip=setup()
     assert seq.frame_rate.numerator==30000 and seq.frame_rate.denominator==1001
+    assert seconds_to_frames(1.0,seq)==30
+    assert frames_to_seconds(30,seq).numerator==1001
     assert clip.end==100
 
 def test_split_duplicate_delete_and_ripple():
