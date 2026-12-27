@@ -34,7 +34,7 @@ class TimelineView(QGraphicsView):
                 item=QGraphicsRectItem(x,y+5,width,self._row-12)
                 item.setBrush(QBrush(color)); item.setPen(QPen(QColor("#93C5FD"),1)); item.setData(0,clip.id); item.setData(1,track.id); item.setToolTip(f"{clip.name}\nStart: {clip.position}\nDuration: {clip.duration} frames")
                 self.scene.addItem(item)
-                title=self.scene.addText(clip.name); title.setDefaultTextColor(QColor("#FFFFFF")); title.setPos(x+5,y+14); title.setTextWidth(max(20,width-10))
+                title=self.scene.addText(clip.name); title.setDefaultTextColor(QColor("#FFFFFF")); title.setPos(x+5,y+14); title.setTextWidth(max(20,width-10)); title.setData(0,clip.id); title.setData(1,track.id)
         for marker in sequence.markers:
             x=self._left+marker.frame*self._scale
             self.scene.addLine(x,22,x,self._top+len(sequence.tracks)*self._row,QPen(QColor("#F59E0B"),2))
