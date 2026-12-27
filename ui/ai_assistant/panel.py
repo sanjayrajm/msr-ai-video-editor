@@ -2,21 +2,22 @@
 from __future__ import annotations
 from pathlib import Path
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget, QInputDialog
 from ai.models import JobState
 from ai.edit_plans.plans import EditPlan
 from ai.orchestrator.manager import AIJobManager
 
 class AIAssistantPanel(QWidget):
-    def __init__(self, parent=None, apply_plan_callback=None):
+    def __init__(self, parent=None, apply_plan_callback=None, asset_provider=None):
         super().__init__(parent)
-        self.apply_plan_callback = apply_plan_callback; self.manager = AIJobManager(); self.plans: dict[str, EditPlan] = {}; self.known_asset_ids: set[str] = set()
+        self.apply_plan_callback = apply_plan_callback; self.asset_provider = asset_provider; self.manager = AIJobManager(); self.plans: dict[str, EditPlan] = {}; self.known_asset_ids: set[str] = set()
         root = QVBoxLayout(self)
         root.addWidget(QLabel("<h2>AI Assistant</h2><p>Local-first analysis · review every proposed edit before approval</p>"))
         split = QSplitter(); jobs_widget = QWidget(); jl = QVBoxLayout(jobs_widget); jl.addWidget(QLabel("Analysis jobs"))
         self.jobs = QListWidget(); self.jobs.currentRowChanged.connect(self._show_job); jl.addWidget(self.jobs); self.job_details = QLabel("Select a job to inspect its result."); self.job_details.setWordWrap(True); jl.addWidget(self.job_details); job_actions = QHBoxLayout()
         scene = QPushButton("Scan scenes"); scene.clicked.connect(self.scan_scenes); job_actions.addWidget(scene)
         speech = QPushButton("Transcribe audio"); speech.clicked.connect(self.transcribe_audio); job_actions.addWidget(speech)
+        build_plan = QPushButton("Build scene plan"); build_plan.clicked.connect(self.build_scene_plan); job_actions.addWidget(build_plan)
         refresh = QPushButton("Refresh jobs"); refresh.clicked.connect(self.refresh_jobs); job_actions.addWidget(refresh)
         cancel = QPushButton("Cancel selected"); cancel.clicked.connect(self.cancel_selected); job_actions.addWidget(cancel); jl.addLayout(job_actions)
         plans_widget = QWidget(); pl = QVBoxLayout(plans_widget); pl.addWidget(QLabel("Proposed edit plans"))
@@ -51,6 +52,40 @@ class AIAssistantPanel(QWidget):
             job = self.manager.submit("Scene detection · " + Path(path).name, lambda ctx: (ctx.report(0.05, "Scanning video frames"), provider.detect(path))[1])
             self.status.setText(f"Scene analysis job queued: {job}")
         except Exception as exc: QMessageBox.warning(self, "Scene analysis unavailable", str(exc))
+
+    def build_scene_plan(self) -> None:
+        from uuid import uuid4
+        from ai.models import ModelInfo, TimeRange
+        from ai.highlights.scoring import HighlightCandidate
+        from ai.edit_plans.rules import highlight_edit_plan
+        snapshots = self.manager.list_jobs(); row = self.jobs.currentRow()
+        if row < 0 or row >= len(snapshots): QMessageBox.information(self, "Select a scene scan", "Select a completed scene-detection job first."); return
+        snap = snapshots[row]
+        if snap.state is not JobState.SUCCEEDED or not isinstance(snap.result, list) or not snap.result:
+            QMessageBox.information(self, "No scene boundaries", "Select a completed scene scan that found at least one scene boundary."); return
+        assets = self.asset_provider() if self.asset_provider else []
+        if not assets: QMessageBox.information(self, "No project media", "Open a project and import the source video into its media bin first."); return
+        basename = snap.name.split(" · ", 1)[-1]
+        matches = [asset for asset in assets if Path(asset.original_path).name == basename]
+        choices = matches or assets
+        labels = [f"{Path(asset.original_path).name} · {asset.id}" for asset in choices]
+        selected, ok = QInputDialog.getItem(self, "Choose source asset", "Match the scene scan to an imported media asset:", labels, 0, False)
+        if not ok: return
+        asset = choices[labels.index(selected)]
+        duration = float(asset.metadata.duration or 0)
+        if duration <= 0: QMessageBox.warning(self, "Unknown duration", "The selected asset has no usable duration metadata."); return
+        boundaries = sorted((item for item in snap.result if 0 < item.timestamp < duration), key=lambda item: item.timestamp)
+        points = [0.0] + [item.timestamp for item in boundaries] + [duration]
+        candidates = []
+        for index, (start, end) in enumerate(zip(points, points[1:])):
+            if end - start < 0.25: continue
+            score = boundaries[index - 1].score if index > 0 and index - 1 < len(boundaries) else 0.5
+            candidates.append(HighlightCandidate(TimeRange(start, end), max(0.0, min(1.0, score)), (f"scene-cut-confidence={score:.2f}",)))
+        model = ModelInfo("opencv-hsv-scene", "OpenCV scene heuristic", "local", "OpenCV", "Apache-2.0", ("cpu",), True, "Scene-boundary heuristic only; not semantic highlight understanding")
+        plan = highlight_edit_plan(str(uuid4()), asset.id, candidates, 30, 1, model, min_score=0.0)
+        plan.warnings.append("Scene-only draft: inspect every range; scene cuts do not establish semantic importance.")
+        self.add_plan(plan, {item.id for item in assets})
+        self.status.setText(f"Created reviewable scene-based plan with {len(plan.suggestions)} suggestion(s). Nothing was edited yet.")
 
     def transcribe_audio(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Select audio/video for transcription", "", "Media files (*.wav *.mp3 *.m4a *.flac *.mp4 *.mov *.mkv);;All files (*)")
