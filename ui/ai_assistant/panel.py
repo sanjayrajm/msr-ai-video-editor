@@ -7,9 +7,9 @@ from ai.edit_plans.plans import EditPlan, PlanState
 from ai.orchestrator.manager import AIJobManager
 
 class AIAssistantPanel(QWidget):
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, apply_plan_callback=None):
         super().__init__(parent)
-        self.manager = AIJobManager(); self.plans: dict[str, EditPlan] = {}; self.known_asset_ids: set[str] = set()
+        self.apply_plan_callback = apply_plan_callback; self.manager = AIJobManager(); self.plans: dict[str, EditPlan] = {}; self.known_asset_ids: set[str] = set()
         root = QVBoxLayout(self)
         root.addWidget(QLabel("<h2>AI Assistant</h2><p>Local-first analysis · review every proposed edit before approval</p>"))
         split = QSplitter(); jobs_widget = QWidget(); jl = QVBoxLayout(jobs_widget); jl.addWidget(QLabel("Analysis jobs"))
@@ -21,7 +21,7 @@ class AIAssistantPanel(QWidget):
         plans_widget = QWidget(); pl = QVBoxLayout(plans_widget); pl.addWidget(QLabel("Proposed edit plans"))
         self.plan_list = QListWidget(); self.plan_list.currentTextChanged.connect(self._show_plan); pl.addWidget(self.plan_list)
         self.plan_details = QLabel("Select a plan to inspect its source ranges, confidence and explanation."); self.plan_details.setWordWrap(True); pl.addWidget(self.plan_details)
-        actions = QHBoxLayout(); approve = QPushButton("Approve plan"); approve.clicked.connect(self.approve_selected); reject = QPushButton("Reject plan"); reject.clicked.connect(self.reject_selected); actions.addWidget(approve); actions.addWidget(reject); pl.addLayout(actions)
+        actions = QHBoxLayout(); approve = QPushButton("Approve plan"); approve.clicked.connect(self.approve_selected); reject = QPushButton("Reject plan"); reject.clicked.connect(self.reject_selected); apply = QPushButton("Apply to timeline"); apply.clicked.connect(self.apply_selected); actions.addWidget(approve); actions.addWidget(reject); actions.addWidget(apply); pl.addLayout(actions)
         split.addWidget(jobs_widget); split.addWidget(plans_widget); root.addWidget(split)
         self.status = QLabel("No AI jobs running. Model downloads are never started automatically."); root.addWidget(self.status)
         self._timer = QTimer(self); self._timer.timeout.connect(self.refresh_jobs); self._timer.start(1000)
@@ -81,6 +81,14 @@ class AIAssistantPanel(QWidget):
         if not plan: return
         try: plan.approve(self.known_asset_ids); self._show_plan(plan.id); self.status.setText(f"Plan {plan.id} approved. Timeline application remains a separate explicit action.")
         except ValueError as exc: QMessageBox.warning(self, "Plan cannot be approved", str(exc))
+    def apply_selected(self) -> None:
+        plan = self._selected_plan()
+        if not plan: return
+        if self.apply_plan_callback is None: QMessageBox.information(self, "Timeline unavailable", "Open a project with the timeline workspace before applying this plan."); return
+        try:
+            applied = self.apply_plan_callback(plan)
+            self.status.setText(f"Applied {len(applied)} editable clip(s) to the timeline. Use Timeline Undo to reverse changes.")
+        except Exception as exc: QMessageBox.warning(self, "Could not apply AI plan", str(exc))
     def reject_selected(self) -> None:
         plan = self._selected_plan()
         if not plan: return
