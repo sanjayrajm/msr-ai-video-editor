@@ -6,7 +6,7 @@ from PySide6.QtWidgets import QFileDialog,QInputDialog,QLabel,QListWidget,QMainW
 from ui.shell.dialogs import AboutDialog,SettingsDialog
 from ui.shell.theme import DARK_STYLESHEET,LIGHT_STYLESHEET
 from ui.media_browser.panel import MediaBrowserPanel
-from ui.preview.player import PreviewPlayer
+from ui.preview.player import PreviewPlayer\nfrom ui.timeline.panel import TimelinePanel
 logger=logging.getLogger(__name__)
 
 class MainWindow(QMainWindow):
@@ -22,7 +22,7 @@ class MainWindow(QMainWindow):
         root.addLayout(actions); self.tabs=QTabWidget(); root.addWidget(self.tabs,1)
         project_page=QWidget(); pl=QVBoxLayout(project_page); pl.addWidget(QLabel("Recent projects")); self.recent_list=QListWidget(); self.recent_list.itemDoubleClicked.connect(self._open_recent); pl.addWidget(self.recent_list,1); self.project_label=QLabel("No project open"); pl.addWidget(self.project_label); self.tabs.addTab(project_page,"Project")
         self.media_panel=MediaBrowserPanel(media_repository,media_importer) if media_repository and media_importer else QWidget()
-        self.preview=PreviewPlayer(); media_page=QWidget(); ml=QVBoxLayout(media_page); ml.addWidget(self.media_panel,3); ml.addWidget(self.preview,2); self.tabs.addTab(media_page,"Media & Preview")
+        self.preview=PreviewPlayer(); media_page=QWidget(); ml=QVBoxLayout(media_page); ml.addWidget(self.media_panel,3); ml.addWidget(self.preview,2); self.tabs.addTab(media_page,"Media & Preview")\n        self.timeline_panel=TimelinePanel(media_repository) if media_repository else QWidget()\n        self.tabs.addTab(self.timeline_panel,"Timeline")
         if hasattr(self.media_panel,"asset_selected"): self.media_panel.asset_selected.connect(self.preview.open_media)
         self.setCentralWidget(central); self.setStatusBar(QStatusBar()); self.statusBar().showMessage("Ready")
         self._apply_theme(); self._refresh_recent(); self.timer=QTimer(self); self.timer.timeout.connect(self._autosave); self.timer.start(self.settings.autosave_interval_seconds*1000); self._check_recovery()
@@ -57,14 +57,14 @@ class MainWindow(QMainWindow):
         try: self._show_project(self.projects.open(Path(path)).name)
         except Exception as exc: QMessageBox.warning(self,"Recent project unavailable",str(exc))
     def _save_project(self):
-        try: self.projects.save(); self.statusBar().showMessage("Project saved",3000); self._refresh_recent()
+        try:\n            if hasattr(self,"timeline_panel") and hasattr(self.timeline_panel,"save_to_project"): self.timeline_panel.save_to_project()\n            self.projects.save(); self.statusBar().showMessage("Project saved",3000); self._refresh_recent()
         except Exception as exc: QMessageBox.warning(self,"Save unavailable",str(exc))
     def _show_project(self,name):
         self.project_label.setText(f"Current project: {name}")
-        if self.projects.current and hasattr(self.media_panel,"set_project"): self.media_panel.set_project(self.projects.current.id)
+        if self.projects.current and hasattr(self.media_panel,"set_project"): self.media_panel.set_project(self.projects.current.id)\n        if self.projects.current and hasattr(self.timeline_panel,"set_project"): self.timeline_panel.set_project(self.projects.current)
         self.statusBar().showMessage(f"Opened project: {name}",4000); self._refresh_recent()
     def _autosave(self):
-        try: self.projects.autosave()
+        try:\n            if hasattr(self,"timeline_panel") and hasattr(self.timeline_panel,"save_to_project"): self.timeline_panel.save_to_project()\n            self.projects.autosave()
         except Exception: logger.exception("Autosave failed")
     def _settings(self):
         dialog=SettingsDialog(self.settings,self)
