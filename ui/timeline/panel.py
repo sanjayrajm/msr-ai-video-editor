@@ -1,0 +1,147 @@
+"""First multitrack timeline UI with frame-based clip editing and undo/redo."""
+from __future__ import annotations
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QListWidget,QComboBox,QLabel,QSpinBox,QMessageBox,QInputDialog,QSplitter
+from timeline.model.entities import Sequence,Track,Clip,Marker
+from timeline.operations.editing import insert_clip,move_clip,trim_clip,split_clip,duplicate_clip,delete_clip
+from timeline.commands.base import CallableCommand
+from timeline.service import TimelineService
+from timeline.serialization.repository import TimelineRepository
+from timeline.compiler.compiler import TimelineCompiler
+from timeline.validation.validator import TimelineValidator
+
+class TimelinePanel(QWidget):
+    def __init__(self,media_repository,parent=None):
+        super().__init__(parent); self.media_repository=media_repository; self.project=None; self.sequence=None; self.repository=TimelineRepository(); self.service=None; self.selected_clip_id=None
+        root=QVBoxLayout(self); top=QHBoxLayout()
+        self.sequence_name=QLabel("No sequence"); self.track_choice=QComboBox(); self.media_choice=QComboBox()
+        self.position=QSpinBox(); self.position.setRange(0,10_000_000); self.position.setPrefix("Frame ")
+        self.add_track=QPushButton("Add track"); self.add_track.clicked.connect(self._add_track)
+        self.add_clip=QPushButton("Add media"); self.add_clip.clicked.connect(self._add_clip)
+        for w in (self.sequence_name,self.track_choice,self.media_choice,self.position,self.add_track,self.add_clip): top.addWidget(w)
+        root.addLayout(top)
+        split=QSplitter(Qt.Orientation.Vertical); self.track_list=QListWidget(); self.track_list.currentRowChanged.connect(self._select_track); split.addWidget(self.track_list)
+        self.clip_list=QListWidget(); self.clip_list.currentRowChanged.connect(self._select_clip); split.addWidget(self.clip_list); root.addWidget(split,1)
+        tools=QHBoxLayout()
+        for label,callback in [("Move to frame",self._move),("Trim out",self._trim),("Split",self._split),("Duplicate",self._duplicate),("Delete",self._delete),("Undo",self._undo),("Redo",self._redo),("Add marker",self._marker),("Validate",self._validate),("Compile IR",self._compile)]:
+            b=QPushButton(label); b.clicked.connect(callback); tools.addWidget(b)
+        root.addLayout(tools); self.status=QLabel("Create or open a project to begin."); root.addWidget(self.status)
+    def set_project(self,project):
+        self.project=project; self.sequence=self.repository.load(project)
+        if self.sequence is None:
+            self.sequence=Sequence.create(project.name,project.fps_num,project.fps_den,project.width,project.height)
+            self.sequence.tracks=[Track.create("V1","video"),Track.create("A1","audio")]
+            self.repository.save(project,self.sequence)
+        self.service=TimelineService(self.sequence,self.refresh); self._refresh_media(); self.refresh()
+    def _refresh_media(self):
+        self.media_choice.clear()
+        if not self.project or not self.media_repository: return
+        for asset in self.media_repository.list_for_project(self.project.id):
+            self.media_choice.addItem(f"{asset.media_type}: {asset.original_path}",asset)
+    def refresh(self):
+        if not self.sequence: return
+        self.sequence_name.setText(f"{self.sequence.name} · {self.sequence.fps_num}/{self.sequence.fps_den} fps · {self.sequence.duration_frames} frames")
+        current_track=self.track_choice.currentData(); self.track_choice.clear(); self.track_list.clear()
+        for track in self.sequence.tracks:
+            self.track_choice.addItem(f"{track.name} ({track.kind})",track.id); self.track_list.addItem(f"{track.name} · {len(track.clips)} clips {'🔒' if track.locked else ''}")
+        if current_track:
+            index=self.track_choice.findData(current_track)
+            if index>=0: self.track_choice.setCurrentIndex(index)
+        self.clip_list.clear()
+        track=self._current_track()
+        if track:
+            for clip in track.clips: self.clip_list.addItem(f"{clip.name} | start {clip.position} | source {clip.source_in}–{clip.source_out} | {clip.duration} frames")
+        if self.selected_clip_id and track:
+            for i,c in enumerate(track.clips):
+                if c.id==self.selected_clip_id: self.clip_list.setCurrentRow(i); break
+    def _current_track(self):
+        if not self.sequence: return None
+        track_id=self.track_choice.currentData()
+        return next((t for t in self.sequence.tracks if t.id==track_id),None)
+    def _selected_clip(self):
+        track=self._current_track()
+        if not track or not self.selected_clip_id: return None
+        return next((c for c in track.clips if c.id==self.selected_clip_id),None)
+    def _select_track(self,row):
+        if row>=0 and row<self.track_choice.count(): self.track_choice.setCurrentIndex(row); self.selected_clip_id=None; self.refresh()
+    def _select_clip(self,row):
+        track=self._current_track()
+        if track and 0<=row<len(track.clips): self.selected_clip_id=track.clips[row].id; self.position.setValue(track.clips[row].position)
+    def _add_track(self):
+        if not self.sequence: return
+        kind,ok=QInputDialog.getItem(self,"Track type","Type:",["video","audio"],0,False)
+        if not ok: return
+        track=Track.create(f"{kind.title()} {len(self.sequence.tracks)+1}",kind)
+        self.sequence.tracks.append(track); self.refresh()
+    def _add_clip(self):
+        track=self._current_track(); asset=self.media_choice.currentData()
+        if not track or not asset: QMessageBox.information(self,"Select media","Import media and choose an asset and track first."); return
+        if track.kind=="video" and asset.media_type not in {"video","image"}: QMessageBox.warning(self,"Track mismatch","Choose video or image media for a video track."); return
+        if track.kind=="audio" and asset.media_type not in {"audio","video"}: QMessageBox.warning(self,"Track mismatch","Choose audio or video media for an audio track."); return
+        fps=self.sequence.frame_rate; duration=max(1,round(asset.metadata.duration*float(fps))) if asset.metadata.duration else round(float(fps)*5)
+        clip=Clip.create(asset.id,max(0,self.sequence.duration_frames),0,duration,asset.original_path.split("/")[-1].split("\\")[-1])
+        try: self.service.execute(CallableCommand(lambda:insert_clip(track,clip),lambda:delete_clip(track,clip.id))); self.selected_clip_id=clip.id; self.refresh()
+        except Exception as exc: QMessageBox.warning(self,"Cannot add clip",str(exc))
+    def _move(self):
+        track=self._current_track(); clip=self._selected_clip()
+        if not track or not clip: return
+        old=clip.position; new=self.position.value()
+        try: self.service.execute(CallableCommand(lambda:move_clip(track,clip.id,new),lambda:move_clip(track,clip.id,old)))
+        except Exception as exc: QMessageBox.warning(self,"Move failed",str(exc))
+    def _trim(self):
+        track=self._current_track(); clip=self._selected_clip()
+        if not track or not clip: return
+        old=clip.source_out; new,ok=QInputDialog.getInt(self,"Trim clip","New source-out frame:",old,clip.source_in+1,10_000_000)
+        if ok:
+            try: self.service.execute(CallableCommand(lambda:trim_clip(track,clip.id,source_out=new),lambda:trim_clip(track,clip.id,source_out=old)))
+            except Exception as exc: QMessageBox.warning(self,"Trim failed",str(exc))
+    def _split(self):
+        track=self._current_track(); clip=self._selected_clip()
+        if not track or not clip: return
+        frame=self.position.value()
+        right=None
+        def do():
+            nonlocal right
+            right=split_clip(track,clip.id,frame)
+        def undo():
+            if right:
+                track.clips.remove(right); clip.source_out=clip.source_in+(frame-clip.position)
+        try: self.service.execute(CallableCommand(do,undo))
+        except Exception as exc: QMessageBox.warning(self,"Split failed",str(exc))
+    def _duplicate(self):
+        track=self._current_track(); clip=self._selected_clip()
+        if not track or not clip: return
+        clone=None
+        def do():
+            nonlocal clone
+            clone=duplicate_clip(track,clip.id)
+        def undo():
+            if clone: delete_clip(track,clone.id)
+        try: self.service.execute(CallableCommand(do,undo))
+        except Exception as exc: QMessageBox.warning(self,"Duplicate failed",str(exc))
+    def _delete(self):
+        track=self._current_track(); clip=self._selected_clip()
+        if not track or not clip: return
+        index=track.clips.index(clip)
+        self.service.execute(CallableCommand(lambda:delete_clip(track,clip.id),lambda:insert_clip(track,clip)))
+        self.selected_clip_id=None
+    def _undo(self):
+        if self.service: self.service.undo()
+    def _redo(self):
+        if self.service: self.service.redo()
+    def _marker(self):
+        if not self.sequence: return
+        marker=Marker.create if False else Marker
+        from timeline.model.entities import new_id
+        item=Marker(new_id(),self.position.value(),"Marker")
+        self.sequence.markers.append(item); self.refresh(); self.status.setText(f"Marker added at frame {item.frame}")
+    def _validate(self):
+        issues=TimelineValidator().validate(self.sequence,{a.id for a in self.media_repository.list_for_project(self.project.id)} if self.media_repository and self.project else None)
+        self.status.setText("Timeline valid." if not issues else " · ".join(issue.message for issue in issues))
+    def _compile(self):
+        try:
+            ir=TimelineCompiler().compile(self.sequence,{a.id for a in self.media_repository.list_for_project(self.project.id)} if self.media_repository and self.project else None)
+            self.status.setText(f"Render IR ready · {len(ir['tracks'])} tracks · {ir['sequence']['duration_frames']} frames")
+        except Exception as exc: QMessageBox.warning(self,"Compile failed",str(exc))
+    def save_to_project(self):
+        if self.project and self.sequence: self.repository.save(self.project,self.sequence)
