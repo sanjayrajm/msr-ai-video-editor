@@ -1,28 +1,27 @@
 # MSR AI Video Editor
 
-A modular, local-first video editing application and companion integration toolkit for YouTube creators. The project is planned in exactly **eight development phases**.
+A modular, local-first desktop video editor for creators. The project is limited to exactly **eight development phases**.
 
 ## Project scope
 
-- Desktop video editing workspace for Windows.
+- Desktop editing workspace for Windows.
 - AI-assisted editing with creator approval.
 - Media management, timeline editing, effects, audio and subtitles.
 - YouTube long-form and Shorts workflows.
-- DaVinci Resolve integration through supported scripting and interchange capabilities.
-- Export, validation and YouTube publishing.
+- DaVinci Resolve and YouTube integrations through supported APIs.
 
 ## Eight-phase roadmap
 
 | Phase | Name | Outcome |
 |---|---|---|
-| 01 | Foundation & Application Core | Runnable desktop shell, configuration, logging, project persistence and system checks |
+| 01 | Foundation & Application Core | Desktop shell, configuration, logging, project persistence and diagnostics |
 | 02 | Media Ingestion & Playback | Import, inspect, preview, thumbnails, waveforms, proxies and cache |
-| 03 | Timeline & Editing Engine | Multitrack timeline, clip operations, commands, keyframes and project serialization |
-| 04 | AI Intelligence & Auto-Editing | Speech, scenes, silence, vision, highlights and reviewable edit plans |
+| 03 | Timeline & Editing Engine | Multitrack timeline, clip operations, commands, keyframes and serialization |
+| 04 | AI Intelligence & Auto-Editing | Speech, scenes, silence, highlights and reviewable edit plans |
 | 05 | Creative Editing Studio | Effects, transitions, color, audio, subtitles, titles and thumbnails |
 | 06 | YouTube Shorts & Workflow Automation | Vertical reframing, highlight-to-Shorts, batch jobs and editing assistant |
 | 07 | DaVinci Resolve & YouTube Integrations | Resolve adapter, OAuth, resumable upload and publishing workflows |
-| 08 | Quality, Packaging & Release | Automated tests, security, performance, Windows packaging and release process |
+| 08 | Quality, Packaging & Release | Automated tests, security, performance, packaging and release |
 
 ## Phase documents
 
@@ -35,24 +34,47 @@ A modular, local-first video editing application and companion integration toolk
 7. [Phase 07 – DaVinci Resolve & YouTube Integrations](phases/PHASE-07-INTEGRATIONS.md)
 8. [Phase 08 – Quality, Packaging & Release](phases/PHASE-08-PRODUCTION-RELEASE.md)
 
+## Phase 01 implementation
+
+Phase 01 source code is now present:
+
+- PySide6 desktop shell with New/Open/Save project actions.
+- Typed, validated user settings with TOML persistence.
+- SQLite metadata database and versioned migration.
+- Versioned JSON project manifests using the `.msrproj` extension.
+- Recent-project tracking, autosave snapshots and rotating project backups.
+- Rotating application logs and environment diagnostics.
+- Settings and About dialogs, shared dark/light themes.
+- Initial pytest coverage for settings, project serialization and migrations.
+
 ## Architecture principles
 
-- **Local-first:** source media and project files remain on the user's machine by default.
-- **Modular:** UI, project model, media processing, AI, timeline, rendering and integrations communicate through explicit interfaces.
-- **Non-destructive:** edits are stored as project instructions; original media is not overwritten.
-- **Frame-accurate:** timeline positions use integer frame/time-base representations rather than floating-point seconds as the source of truth.
-- **Human-in-the-loop:** AI proposes edits; users can inspect, adjust and approve them.
-- **Capability-aware integrations:** unsupported host operations are reported clearly and never simulated as successful.
-- **Testable:** each phase has explicit acceptance criteria and regression requirements.
+- **Local-first:** source media remains on the user's machine by default.
+- **Modular:** UI, project model, persistence, media, AI and integrations are separated.
+- **Non-destructive:** original media is never overwritten by project edits.
+- **Frame-accurate:** timeline time bases will use integer/rational representations.
+- **Human-in-the-loop:** AI proposals require creator review and approval.
+- **Capability-aware:** integrations report unsupported operations instead of pretending success.
 
-## Planned technology direction
+## Technology
 
-Python, PySide6, FFmpeg/FFprobe, SQLite, SQLAlchemy, PyTorch and optional AI models. DaVinci Resolve and YouTube integrations are isolated adapters. Exact versions and optional dependency groups will be pinned when implementation begins.
+Python 3.10+, PySide6, SQLite, platformdirs, and optional FFmpeg/FFprobe and PyTorch integrations.
 
-## Development policy
+## Development
 
-Implement phases in order. A phase is complete only when its acceptance criteria pass, its tests are green, its documentation is updated and its changes are committed. The phase documents define the intended scope; they do not claim that features are already implemented.
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+```bash
+python -m venv .venv
+# Windows PowerShell: .venv\\Scripts\\Activate.ps1
+# Linux/macOS: source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -e ".[dev]"
+python -m app.main
+```
+
+Run tests with `pytest` and lint with `ruff check .`.
 
 ## Current status
 
-**Planning / architecture stage.** This repository currently contains the eight-phase development plan. Application implementation will be added phase by phase.
+**Phase 01 implementation committed; runtime verification is still required.** The application has not yet been executed in a clean target environment from this repository. Phases 02–08 remain planned and are not represented as implemented.
