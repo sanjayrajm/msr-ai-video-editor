@@ -205,24 +205,23 @@ class TimelinePanel(QWidget):
             self.status.setText(f"Render IR ready · {len(ir['tracks'])} tracks · {ir['sequence']['duration_frames']} frames")
         except Exception as exc: QMessageBox.warning(self,"Compile failed",str(exc))
     def apply_ai_plan(self, plan):
-        from ai.edit_plans.plans import PlanState
-        if plan.state is not PlanState.APPROVED: raise ValueError("Approve the AI edit plan before applying it")
+        from ai.edit_plans.timeline_adapter import build_timeline_clips
         if not self.project or not self.sequence or not self.service: raise RuntimeError("Open a project before applying an AI plan")
         assets = {asset.id: asset for asset in self.media_repository.list_for_project(self.project.id)}
-        issues = plan.validate(set(assets))
-        if issues: raise ValueError("AI plan references unavailable media: " + "; ".join(issues))
-        applied = []
-        for suggestion in plan.suggestions:
-            if suggestion.operation not in {"insert", "highlight", "keep"}: continue
-            asset = assets[suggestion.asset_id]
-            kind = "audio" if asset.media_type == "audio" else "video"
-            track = next((item for item in self.sequence.tracks if item.kind == kind and not item.locked), None)
+        prepared = build_timeline_clips(plan, self.sequence, assets)
+        tracks = {}
+        for kind, clip in prepared:
+            track = tracks.get(kind) or next((item for item in self.sequence.tracks if item.kind == kind and not item.locked), None)
             if track is None:
-                track = Track.create(f"{kind.title()} AI", kind); self.sequence.tracks.append(track)
-            source_in = round(suggestion.source_start * float(self.sequence.frame_rate))
-            source_out = round(suggestion.source_end * float(self.sequence.frame_rate))
-            if source_out <= source_in: raise ValueError(f"AI suggestion for {asset.id} is shorter than one timeline frame")
-            clip = Clip.create(asset.id, suggestion.timeline_position, source_in, source_out, f"AI · {asset.original_path.split('/')[-1].split(chr(92))[-1]}")
+                track = Track.create(f"{kind.title()} AI", kind); tracks[kind] = track
+            if any(not (clip.end <= existing.position or clip.position >= existing.end) for existing in track.clips):
+                raise ValueError(f"AI suggestion overlaps an existing clip on track {track.name}")
+            if any(other_kind == kind and not (clip.end <= other.position or clip.position >= other.end) for other_kind, other in prepared if other.id != clip.id):
+                raise ValueError(f"AI suggestions overlap each other on the {kind} track")
+        for track in tracks.values(): self.sequence.tracks.append(track)
+        applied = []
+        for kind, clip in prepared:
+            track = tracks.get(kind) or next(item for item in self.sequence.tracks if item.kind == kind and not item.locked)
             self.service.execute(CallableCommand(lambda tr=track, cl=clip: insert_clip(tr, cl), lambda tr=track, cl=clip: delete_clip(tr, cl.id)))
             applied.append(clip.id)
         self.refresh()
