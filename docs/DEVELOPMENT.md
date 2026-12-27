@@ -29,4 +29,4 @@ Settings, SQLite metadata, logs, backups and recovery snapshots are stored in th
 
 ## Phase status
 
-Phase 01 foundation and Phase 02 media ingestion/playback source implementations are committed. Runtime verification on a clean target environment is still required. Phases 03–08 remain planned and untouched.
+Phase 01 foundation, Phase 02 media ingestion/playback, and Phase 03 timeline/editing source implementations are committed. Runtime verification on a clean target environment is still required. Phases 04–08 remain planned and untouched.
