@@ -59,6 +59,17 @@ Phase 01 source code is now present:
 
 FFmpeg and FFprobe must be installed separately and available on PATH for media inspection and derived-media generation.
 
+## Phase 03 implementation
+
+- Rational frame-rate sequence models, multitrack video/audio tracks, clips, markers, transitions and keyframes.
+- Frame-based insert, move, trim, split, duplicate, delete, ripple-delete, slip, roll and slide operations.
+- Snapping to clip boundaries, sequence boundaries and markers.
+- Group metadata, nested-sequence metadata and track mute/solo/visibility/lock state.
+- Command-based undo/redo foundation.
+- Versioned timeline serialization embedded in the portable project manifest.
+- Timeline validation and renderer-neutral Render IR compilation.
+- Initial multitrack timeline UI integrated with project save and autosave.
+
 ## Architecture principles
 
 - **Local-first:** source media remains on the user's machine by default.
@@ -89,4 +100,4 @@ Run tests with `pytest` and lint with `ruff check .`.
 
 ## Current status
 
-**Phase 01 and Phase 02 source implementations committed; runtime verification is still required.** The application has not yet been executed in a clean target environment from this repository. Phases 03–08 remain planned and untouched.
+**Phase 01, Phase 02 and Phase 03 source implementations committed; runtime verification is still required.** The application has not yet been executed in a clean target environment from this repository. Phases 04–08 remain planned and untouched.
