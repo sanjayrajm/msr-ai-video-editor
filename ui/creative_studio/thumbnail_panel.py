@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QRect
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen
 from PySide6.QtWidgets import (
     QColorDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
@@ -103,8 +103,7 @@ class ThumbnailCreatorPanel(QWidget):
         painter.setFont(font)
         x = round(1280 * self.x.value() / 100)
         y = round(720 * self.y.value() / 100)
-        rect = painter.fontMetrics().boundingRect(0, 0, 1120, 600, int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap), self.text.text())
-        rect.moveTopLeft(__import__("PySide6.QtCore", fromlist=["QPoint"]).QPoint(x, y))
+        rect = QRect(x, y, max(1, 1280 - x - 40), max(1, 720 - y - 30))
         painter.setPen(QPen(self.stroke_color, 5))
         painter.drawText(rect, int(Qt.AlignmentFlag.AlignLeft | Qt.TextFlag.TextWordWrap), self.text.text())
         painter.setPen(self.text_color)
@@ -128,13 +127,13 @@ class ThumbnailCreatorPanel(QWidget):
             return
         if not path.lower().endswith(".png"):
             path += ".png"
-        layout = ThumbnailLayout(text_layers=(ThumbnailText(
-            self.text.text() or " ", self.x.value() / 100, self.y.value() / 100,
-            self.font_size.value(), self.text_color.name(), self.stroke_color.name(), 5
-        ),))
-        if not layout.text_layers[0].text.strip():
+        if not self.text.text().strip():
             QMessageBox.warning(self, "Text required", "Enter thumbnail text before exporting.")
             return
+        layout = ThumbnailLayout(text_layers=(ThumbnailText(
+            self.text.text(), self.x.value() / 100, self.y.value() / 100,
+            self.font_size.value(), self.text_color.name(), self.stroke_color.name(), 5
+        ),))
         if not self._render().save(path, "PNG"):
             QMessageBox.warning(self, "Export failed", "Could not write the PNG file.")
             return
