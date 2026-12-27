@@ -79,4 +79,12 @@ A Thumbnail Creator desktop tab is now available. It provides a 1280×720 canvas
 
 The subtitle editor now includes **Burn subtitles into video**. It reads the current cue table, lets the user choose a source video and a separate MP4 destination, writes a temporary SRT file, and invokes FFmpeg's `subtitles` video filter to burn captions into a newly encoded H.264 video with AAC audio. The source file is never overwritten; output is written to a sibling temporary file and atomically moved into place only after FFmpeg succeeds. Cancellation and failure cleanup are supported in the render helper. FFmpeg builds must include the `subtitles` filter (libass) for this feature.
 
-The renderer is covered by mocked subprocess tests for argument construction, source preservation, empty cue rejection and unsupported codec rejection. The title overlays remain JSON sidecar data at this stage; they are not yet burned into the video.
+The renderer is covered by mocked subprocess tests for argument construction, source preservation, empty cue rejection and unsupported codec rejection. Title overlays can also be rendered directly into a separate video file, as described below.
+
+## Title and lower-third rendering
+
+The Subtitles & Titles tab now includes **Render titles into video**. It renders all created title overlays into a separate MP4 using FFmpeg's `drawtext` filter. The user selects the source video, supplies the sequence frame rate, and chooses a separate output path. Overlay frame ranges are converted to timestamps using that frame rate; horizontal alignment and normalized X/Y positions are applied by the renderer.
+
+Title text is passed to FFmpeg through temporary UTF-8 text files rather than interpolated into filter expressions. The renderer validates frame rate and encoding options, preserves the source, supports cancellation, writes to a temporary output and atomically moves the completed render into place. FFmpeg must be built with the `drawtext` filter (commonly enabled through libfreetype).
+
+Automated tests cover timed filter generation, textfile-based text handling, invalid frame rates, empty overlay lists and source overwrite protection. This first renderer supports text, size, color, alignment and normalized placement; font-family/weight fidelity, animated title keyframes, and full project/timeline persistence remain outstanding.
