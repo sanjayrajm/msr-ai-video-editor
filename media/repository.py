@@ -15,9 +15,15 @@ class MediaRepository:
         if media_type!="all": sql+=" AND media_type=?"; args.append(media_type)
         return [MediaAsset.from_row(r) for r in self.connection.execute(sql+f" ORDER BY {order}",args)]
     def find_missing(self, project_id: str | None=None) -> list[MediaAsset]:
-        sql="SELECT * FROM media_assets WHERE import_status='missing'"; args=[]
+        from pathlib import Path
+        sql="SELECT id,original_path FROM media_assets WHERE import_status='ready'"; args=[]
         if project_id: sql+=" AND project_id=?"; args.append(project_id)
-        return [MediaAsset.from_row(r) for r in self.connection.execute(sql,args)]
+        missing=[row["id"] for row in self.connection.execute(sql,args) if not Path(row["original_path"]).is_file()]
+        with self.connection:
+            self.connection.executemany("UPDATE media_assets SET import_status='missing' WHERE id=?",[(asset_id,) for asset_id in missing])
+        query="SELECT * FROM media_assets WHERE import_status='missing'"; params=[]
+        if project_id: query+=" AND project_id=?"; params.append(project_id)
+        return [MediaAsset.from_row(row) for row in self.connection.execute(query,params)]
     def set_derived(self, asset_id: str, kind: str, path: str) -> None:
         column={"thumbnail":"thumbnail_path","waveform":"waveform_path","proxy":"proxy_path"}.get(kind)
         if not column: raise ValueError(f"Unknown derived media kind: {kind}")
