@@ -12,9 +12,16 @@ class DerivedMediaService:
     def _run(args: list[str], cancel=None) -> None:
         process=subprocess.Popen(args,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,text=True)
         while process.poll() is None:
-            if cancel and cancel(): process.terminate(); process.wait(timeout=5); raise MediaJobError("Media job cancelled")
+            if cancel and cancel():
+                process.terminate()
+                try: process.wait(timeout=5)
+                except subprocess.TimeoutExpired: process.kill(); process.wait()
+                if args and Path(args[-1]).exists(): Path(args[-1]).unlink(missing_ok=True)
+                raise MediaJobError("Media job cancelled")
             import time; time.sleep(.1)
-        if process.returncode: raise MediaJobError("FFmpeg failed; check the source media and FFmpeg installation.")
+        if process.returncode:
+            if args and Path(args[-1]).exists(): Path(args[-1]).unlink(missing_ok=True)
+            raise MediaJobError("FFmpeg failed; check the source media and FFmpeg installation.")
     def thumbnail(self, project_id: str, asset_id: str, source: Path, at_seconds: float=1.0, cancel=None) -> Path:
         ffmpeg=shutil.which("ffmpeg")
         if not ffmpeg: raise MediaJobError("FFmpeg was not found on PATH")
