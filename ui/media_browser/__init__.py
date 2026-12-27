@@ -1,0 +1,1 @@
+"""Media bin UI."""
