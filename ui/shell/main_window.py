@@ -9,6 +9,7 @@ from ui.media_browser.panel import MediaBrowserPanel
 from ui.preview.player import PreviewPlayer
 from ui.timeline.panel import TimelinePanel
 from ui.ai_assistant.panel import AIAssistantPanel
+from ui.creative_studio.panel import CreativeStudioPanel
 logger=logging.getLogger(__name__)
 
 class MainWindow(QMainWindow):
@@ -27,6 +28,8 @@ class MainWindow(QMainWindow):
         self.preview=PreviewPlayer(); media_page=QWidget(); ml=QVBoxLayout(media_page); ml.addWidget(self.media_panel,3); ml.addWidget(self.preview,2); self.tabs.addTab(media_page,"Media & Preview")
         self.timeline_panel=TimelinePanel(media_repository) if media_repository else QWidget(); self.tabs.addTab(self.timeline_panel,"Timeline")
         self.ai_panel=AIAssistantPanel(self, self.timeline_panel.apply_ai_plan if hasattr(self.timeline_panel, "apply_ai_plan") else None, lambda: self.media_repository.list_for_project(self.projects.current.id) if self.media_repository and self.projects.current else [], lambda: getattr(self.timeline_panel, "sequence", None)); self.tabs.addTab(self.ai_panel,"AI Assistant")
+        self.creative_panel=CreativeStudioPanel(self)
+        self.tabs.addTab(self.creative_panel,"Creative Studio")
         if hasattr(self.media_panel,"asset_selected"): self.media_panel.asset_selected.connect(self.preview.open_media)
         self.setCentralWidget(central); self.setStatusBar(QStatusBar()); self.statusBar().showMessage("Ready")
         self._apply_theme(); self._refresh_recent(); self.timer=QTimer(self); self.timer.timeout.connect(self._autosave); self.timer.start(self.settings.autosave_interval_seconds*1000); self._check_recovery()
