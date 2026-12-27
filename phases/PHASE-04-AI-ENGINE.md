@@ -48,7 +48,7 @@ An edit plan includes source asset IDs, source time ranges, proposed timeline po
 ## Deliverables and current implementation boundary
 
 - Implemented: job lifecycle, transcription data contracts, silence/voice activity analysis, scene boundary algorithm, highlight scoring, filler-word detection, vision adapter contract, model metadata registry, smart-highlight plans and deterministic tests.
-- Remaining integration work: model selection/download UX, direct media-analysis launch workflows, broader object-detection adapters, persistent job/plan history, and wiring approved plans into the timeline command system.
+- Remaining integration work: model selection/download UX, broader object-detection adapters and persistent job/plan history.
 
 ## Acceptance criteria
 
