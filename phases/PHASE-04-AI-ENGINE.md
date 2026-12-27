@@ -23,12 +23,13 @@ Add optional AI analysis that turns media into structured, explainable suggestio
 
 - `ai/orchestrator/`: cancellable job scheduling, progress, retries, snapshots and resume.
 - `ai/providers/`: model registry with local/cloud, license and hardware metadata.
-- `ai/speech/`: provider-neutral timestamped transcription and word-alignment contracts; filler-word candidates.
+- `ai/speech/`: provider-neutral timestamped transcription and word-alignment contracts; filler-word candidates; optional local faster-whisper adapter (no implicit download).
 - `ai/audio_analysis/`: deterministic silence and energy-based voice activity detection.
-- `ai/scene_detection/`: scene boundary detection from normalized frame descriptors.
-- `ai/vision/`: optional face/object detection provider contract and normalized detections.
+- `ai/scene_detection/`: scene boundary detection from normalized frame descriptors and optional OpenCV video adapter.
+- `ai/vision/`: optional face/object detection provider contract, normalized detections and OpenCV Haar face adapter (no identity recognition).
 - `ai/highlights/`: explainable weighted highlight scoring.
 - `ai/edit_plans/`: validated plan schema, explicit review state and smart-highlight plan generation.
+- `ui/ai_assistant/`: integrated desktop workspace for job monitoring and explicit plan approval/rejection.
 
 ## AI edit-plan contract
 
@@ -47,7 +48,7 @@ An edit plan includes source asset IDs, source time ranges, proposed timeline po
 ## Deliverables and current implementation boundary
 
 - Implemented: job lifecycle, transcription data contracts, silence/voice activity analysis, scene boundary algorithm, highlight scoring, filler-word detection, vision adapter contract, model metadata registry, smart-highlight plans and deterministic tests.
-- Remaining integration work: concrete speech/vision model adapters, model download UI, interactive AI review UI, and wiring approved plans into the timeline command system.
+- Remaining integration work: model selection/download UX, direct media-analysis launch workflows, broader object-detection adapters, persistent job/plan history, and wiring approved plans into the timeline command system.
 
 ## Acceptance criteria
 
