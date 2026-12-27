@@ -7,7 +7,8 @@ from timeline.model.entities import Clip, Sequence
 def build_timeline_clips(plan: EditPlan, sequence: Sequence, assets: dict[str, object]) -> list[tuple[str, Clip]]:
     if plan.state is not PlanState.APPROVED:
         raise ValueError("Approve the AI edit plan before applying it")
-    issues = plan.validate(set(assets))
+    source_durations = {asset_id: float(asset.metadata.duration) for asset_id, asset in assets.items() if getattr(getattr(asset, "metadata", None), "duration", 0)}
+    issues = plan.validate(set(assets), source_durations)
     if issues:
         raise ValueError("AI plan references unavailable media: " + "; ".join(issues))
     prepared = []
