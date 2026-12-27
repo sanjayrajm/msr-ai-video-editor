@@ -43,7 +43,7 @@ def _run_atomic(args: list[str], temporary: Path, target: Path,
         raise
 
 
-def _prepare_output(source: str | Path, destination: str | Path, ffmpeg: str | None) -> tuple[Path, Path, str]:
+def _prepare_output(source: str | Path, destination: str | Path, ffmpeg: str | None) -> tuple[Path, Path, str, Path]:
     source_path = Path(source).expanduser().resolve()
     target = Path(destination).expanduser().resolve()
     if not source_path.is_file():
