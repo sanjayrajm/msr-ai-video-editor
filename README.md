@@ -47,6 +47,18 @@ Phase 01 source code is now present:
 - Settings and About dialogs, shared dark/light themes.
 - Initial pytest coverage for settings, project serialization and migrations.
 
+## Phase 02 implementation
+
+- FFprobe-backed media metadata inspection and stable asset fingerprints.
+- Import validation for video, audio, image and subtitle formats; original files remain in place.
+- SQLite media-bin records with search, type filtering, sorting and missing-file relinking.
+- Qt Multimedia preview with play/pause, seek, frame-step controls, time display and volume.
+- FFmpeg thumbnail, contact-sheet, waveform and proxy generation services.
+- Project-scoped cache, derived-asset references and cancellable background jobs.
+- Tests for media probing, import validation and database migration.
+
+FFmpeg and FFprobe must be installed separately and available on PATH for media inspection and derived-media generation.
+
 ## Architecture principles
 
 - **Local-first:** source media remains on the user's machine by default.
@@ -77,4 +89,4 @@ Run tests with `pytest` and lint with `ruff check .`.
 
 ## Current status
 
-**Phase 01 implementation committed; runtime verification is still required.** The application has not yet been executed in a clean target environment from this repository. Phases 02–08 remain planned and are not represented as implemented.
+**Phase 01 and Phase 02 source implementations committed; runtime verification is still required.** The application has not yet been executed in a clean target environment from this repository. Phases 03–08 remain planned and untouched.
