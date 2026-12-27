@@ -32,6 +32,7 @@ class MediaBrowserPanel(QWidget):
     def refresh(self, *_):
         self.list.clear(); self.assets=[]
         if not self.project_id: return
+        self.repository.find_missing(self.project_id)
         self.assets=self.repository.list_for_project(self.project_id,self.search.text(),self.kind.currentText(),self.sort.currentText())
         for asset in self.assets: self.list.addItem(f"[{asset.media_type}] {Path(asset.original_path).name}  ·  {asset.import_status}")
     def _import(self):
