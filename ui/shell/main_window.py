@@ -23,6 +23,7 @@ class MainWindow(QMainWindow):
         project_page=QWidget(); pl=QVBoxLayout(project_page); pl.addWidget(QLabel("Recent projects")); self.recent_list=QListWidget(); self.recent_list.itemDoubleClicked.connect(self._open_recent); pl.addWidget(self.recent_list,1); self.project_label=QLabel("No project open"); pl.addWidget(self.project_label); self.tabs.addTab(project_page,"Project")
         self.media_panel=MediaBrowserPanel(media_repository,media_importer) if media_repository and media_importer else QWidget()
         self.preview=PreviewPlayer(); media_page=QWidget(); ml=QVBoxLayout(media_page); ml.addWidget(self.media_panel,3); ml.addWidget(self.preview,2); self.tabs.addTab(media_page,"Media & Preview")
+        if hasattr(self.media_panel,"asset_selected"): self.media_panel.asset_selected.connect(self.preview.open_media)
         self.setCentralWidget(central); self.setStatusBar(QStatusBar()); self.statusBar().showMessage("Ready")
         self._apply_theme(); self._refresh_recent(); self.timer=QTimer(self); self.timer.timeout.connect(self._autosave); self.timer.start(self.settings.autosave_interval_seconds*1000); self._check_recovery()
     def _check_recovery(self):
