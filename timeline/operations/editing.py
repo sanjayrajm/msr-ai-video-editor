@@ -1,8 +1,15 @@
 """Frame-based clip editing and snapping operations."""
 from __future__ import annotations
-from timeline.model.entities import Clip,Track,Sequence\nfrom fractions import Fraction
+from timeline.model.entities import Clip,Track,Sequence
+from fractions import Fraction
 
-def seconds_to_frames(seconds: Fraction | float,sequence: Sequence) -> int:\n    return round(Fraction(str(seconds))*sequence.frame_rate)\n\ndef frames_to_seconds(frames: int,sequence: Sequence) -> Fraction:\n    return Fraction(frames*sequence.fps_den,sequence.fps_num)\n\ndef _editable(track: Track):
+def seconds_to_frames(seconds: Fraction | float,sequence: Sequence) -> int:
+    return round(Fraction(str(seconds))*sequence.frame_rate)
+
+def frames_to_seconds(frames: int,sequence: Sequence) -> Fraction:
+    return Fraction(frames*sequence.fps_den,sequence.fps_num)
+
+def _editable(track: Track):
     if track.locked: raise PermissionError(f"Track '{track.name}' is locked")
 
 def insert_clip(track: Track,clip: Clip) -> None:
@@ -95,6 +102,4 @@ def set_keyframe(clip: Clip,property_name: str,frame: int,value: float,interpola
     from timeline.model.entities import Keyframe
     keys=getattr(clip,property_name)
     keys[:]=[key for key in keys if key.frame!=frame]
-    keys.append(Keyframe(frame,value,interpolation)); keys.sort(key=lambda key:key.frame
-
-)
+    keys.append(Keyframe(frame,value,interpolation)); keys.sort(key=lambda key:key.frame)
