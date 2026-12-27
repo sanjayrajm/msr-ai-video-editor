@@ -1,7 +1,7 @@
 """Desktop AI job monitor and explicit edit-plan review panel."""
 from __future__ import annotations
 from PySide6.QtCore import QTimer
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget
 from ai.models import JobState
 from ai.edit_plans.plans import EditPlan, PlanState
 from ai.orchestrator.manager import AIJobManager
@@ -14,6 +14,8 @@ class AIAssistantPanel(QWidget):
         root.addWidget(QLabel("<h2>AI Assistant</h2><p>Local-first analysis · review every proposed edit before approval</p>"))
         split = QSplitter(); jobs_widget = QWidget(); jl = QVBoxLayout(jobs_widget); jl.addWidget(QLabel("Analysis jobs"))
         self.jobs = QListWidget(); jl.addWidget(self.jobs); job_actions = QHBoxLayout()
+        scene = QPushButton("Scan scenes"); scene.clicked.connect(self.scan_scenes); job_actions.addWidget(scene)
+        speech = QPushButton("Transcribe audio"); speech.clicked.connect(self.transcribe_audio); job_actions.addWidget(speech)
         refresh = QPushButton("Refresh jobs"); refresh.clicked.connect(self.refresh_jobs); job_actions.addWidget(refresh)
         cancel = QPushButton("Cancel selected"); cancel.clicked.connect(self.cancel_selected); job_actions.addWidget(cancel); jl.addLayout(job_actions)
         plans_widget = QWidget(); pl = QVBoxLayout(plans_widget); pl.addWidget(QLabel("Proposed edit plans"))
@@ -23,6 +25,28 @@ class AIAssistantPanel(QWidget):
         split.addWidget(jobs_widget); split.addWidget(plans_widget); root.addWidget(split)
         self.status = QLabel("No AI jobs running. Model downloads are never started automatically."); root.addWidget(self.status)
         self._timer = QTimer(self); self._timer.timeout.connect(self.refresh_jobs); self._timer.start(1000)
+    def scan_scenes(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Select video for scene analysis", "", "Video files (*.mp4 *.mov *.mkv *.avi *.webm);;All files (*)")
+        if not path: return
+        try:
+            from ai.scene_detection.opencv_provider import OpenCVSceneProvider
+            provider = OpenCVSceneProvider()
+            job = self.manager.submit("Scene detection · " + path.rsplit("/", 1)[-1], lambda ctx: (ctx.report(0.05, "Scanning video frames"), provider.detect(path))[1])
+            self.status.setText(f"Scene analysis job queued: {job}")
+        except Exception as exc: QMessageBox.warning(self, "Scene analysis unavailable", str(exc))
+
+    def transcribe_audio(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Select audio/video for transcription", "", "Media files (*.wav *.mp3 *.m4a *.flac *.mp4 *.mov *.mkv);;All files (*)")
+        if not path: return
+        model_path = QFileDialog.getExistingDirectory(self, "Select an already-downloaded local Whisper model folder")
+        if not model_path: return
+        try:
+            from ai.speech.whisper_provider import WhisperProvider
+            provider = WhisperProvider(model_path)
+            job = self.manager.submit("Transcription · " + path.rsplit("/", 1)[-1], lambda ctx: (ctx.report(0.05, "Transcribing locally"), provider.transcribe(path))[1])
+            self.status.setText(f"Transcription job queued: {job}")
+        except Exception as exc: QMessageBox.warning(self, "Transcription unavailable", str(exc))
+
     def add_plan(self, plan: EditPlan, known_asset_ids: set[str]) -> None:
         self.plans[plan.id] = plan; self.known_asset_ids = set(known_asset_ids)
         self.plan_list.addItem(plan.id); self.plan_list.setCurrentRow(self.plan_list.count() - 1)
@@ -48,7 +72,10 @@ class AIAssistantPanel(QWidget):
         except ValueError as exc: QMessageBox.warning(self, "Plan cannot be rejected", str(exc))
     def refresh_jobs(self) -> None:
         snapshots = self.manager.list_jobs(); self.jobs.clear()
-        for snap in snapshots: self.jobs.addItem(f"{snap.name} · {snap.state.value} · {snap.progress:.0%} · {snap.message}")
+        for snap in snapshots:
+            summary = f"{snap.name} · {snap.state.value} · {snap.progress:.0%} · {snap.message}"
+            if snap.state is JobState.FAILED and snap.error: summary += f" · {snap.error}"
+            self.jobs.addItem(summary)
         active = sum(s.state in {JobState.QUEUED, JobState.RUNNING, JobState.CANCELLING} for s in snapshots)
         self.status.setText(f"{active} active job(s) · {len(snapshots)} job(s) in this session")
     def cancel_selected(self) -> None:
