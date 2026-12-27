@@ -3,7 +3,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QListWidget,QComboBox,QLabel,QSpinBox,QMessageBox,QInputDialog,QSplitter
 from timeline.model.entities import Sequence,Track,Clip,Marker
-from timeline.operations.editing import insert_clip,move_clip,trim_clip,split_clip,duplicate_clip,delete_clip,ripple_delete,slip_clip,snap_frame,snapping_points,group_clips,set_keyframe
+from timeline.operations.editing import insert_clip,move_clip,trim_clip,split_clip,duplicate_clip,delete_clip,ripple_delete,slip_clip,roll_edit,snap_frame,snapping_points,group_clips,set_keyframe
 from timeline.commands.base import CallableCommand
 from timeline.service import TimelineService
 from timeline.serialization.repository import TimelineRepository
@@ -21,9 +21,9 @@ class TimelinePanel(QWidget):
         for w in (self.sequence_name,self.track_choice,self.media_choice,self.position,self.add_track,self.add_clip): top.addWidget(w)
         root.addLayout(top)
         split=QSplitter(Qt.Orientation.Vertical); self.track_list=QListWidget(); split.addWidget(self.track_list)
-        self.clip_list=QListWidget(); self.clip_list.currentRowChanged.connect(self._select_clip); split.addWidget(self.clip_list); root.addWidget(split,1)
+        self.clip_list=QListWidget(); self.clip_list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection); self.clip_list.currentRowChanged.connect(self._select_clip); split.addWidget(self.clip_list); root.addWidget(split,1)
         tools=QHBoxLayout()
-        for label,callback in [("Move to frame",self._move),("Trim out",self._trim),("Split",self._split),("Duplicate",self._duplicate),("Delete",self._delete),("Ripple delete",self._ripple_delete),("Slip",self._slip),("Group selected",self._group),("Keyframe opacity",self._keyframe),("Undo",self._undo),("Redo",self._redo),("Add marker",self._marker),("Validate",self._validate),("Compile IR",self._compile)]:
+        for label,callback in [("Move to frame",self._move),("Trim out",self._trim),("Split",self._split),("Duplicate",self._duplicate),("Delete",self._delete),("Ripple delete",self._ripple_delete),("Slip",self._slip),("Roll boundary",self._roll),("Group selected",self._group),("Keyframe opacity",self._keyframe),("Lock track",self._lock_track),("Mute track",self._mute_track),("Toggle visibility",self._visibility),("Undo",self._undo),("Redo",self._redo),("Add marker",self._marker),("Validate",self._validate),("Compile IR",self._compile)]:
             b=QPushButton(label); b.clicked.connect(callback); tools.addWidget(b)
         root.addLayout(tools); self.status=QLabel("Create or open a project to begin."); root.addWidget(self.status)
     def set_project(self,project):
@@ -142,13 +142,31 @@ class TimelinePanel(QWidget):
         if ok and delta:
             try: self.service.execute(CallableCommand(lambda:slip_clip(track,clip.id,delta),lambda:slip_clip(track,clip.id,-delta)))
             except Exception as exc: QMessageBox.warning(self,"Slip failed",str(exc))
+    def _roll(self):
+        track=self._current_track(); clip=self._selected_clip()
+        if not track or not clip: return
+        adjacent=next((item for item in track.clips if item.end==clip.position),None)
+        if adjacent is None: QMessageBox.information(self,"Roll edit","Select a clip with an adjacent clip immediately before it."); return
+        delta,ok=QInputDialog.getInt(self,"Roll edit","Move edit boundary by frames:",0,-100000,100000)
+        if ok and delta:
+            try: self.service.execute(CallableCommand(lambda:roll_edit(track,adjacent.id,clip.id,delta),lambda:roll_edit(track,adjacent.id,clip.id,-delta)))
+            except Exception as exc: QMessageBox.warning(self,"Roll failed",str(exc))
     def _group(self):
         track=self._current_track()
         if not track: return
-        ids={item.id for item in track.clips if item.id==self.selected_clip_id}
-        if len(ids)<1: return
+        ids={track.clips[self.clip_list.row(item)].id for item in self.clip_list.selectedItems() if 0<=self.clip_list.row(item)<len(track.clips)}
+        if len(ids)<2: QMessageBox.information(self,"Group clips","Select at least two clips on the same track."); return
         from timeline.model.entities import new_id
-        group_clips([track],ids,new_id()); self.refresh(); self.status.setText("Selected clip grouped.")
+        group_clips([track],ids,new_id()); self.refresh(); self.status.setText(f"Grouped {len(ids)} clips.")
+    def _lock_track(self):
+        track=self._current_track()
+        if track: track.locked=not track.locked; self.refresh(); self.status.setText("Track locked." if track.locked else "Track unlocked.")
+    def _mute_track(self):
+        track=self._current_track()
+        if track: track.muted=not track.muted; self.status.setText("Track muted." if track.muted else "Track unmuted.")
+    def _visibility(self):
+        track=self._current_track()
+        if track: track.visible=not track.visible; self.status.setText("Track visible." if track.visible else "Track hidden.")
     def _keyframe(self):
         clip=self._selected_clip()
         if not clip: return
