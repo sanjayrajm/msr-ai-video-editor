@@ -18,12 +18,13 @@ class TimelinePanel(QWidget):
         self.position=QSpinBox(); self.position.setRange(0,10_000_000); self.position.setPrefix("Frame ")
         self.add_track=QPushButton("Add track"); self.add_track.clicked.connect(self._add_track)
         self.add_clip=QPushButton("Add media"); self.add_clip.clicked.connect(self._add_clip)
-        for w in (self.sequence_name,self.track_choice,self.media_choice,self.position,self.add_track,self.add_clip): top.addWidget(w)
+        self.refresh_media_button=QPushButton("Refresh media"); self.refresh_media_button.clicked.connect(self._refresh_media)
+        for w in (self.sequence_name,self.track_choice,self.media_choice,self.position,self.add_track,self.add_clip,self.refresh_media_button): top.addWidget(w)
         root.addLayout(top)
         split=QSplitter(Qt.Orientation.Vertical); self.track_list=QListWidget(); split.addWidget(self.track_list)
         self.clip_list=QListWidget(); self.clip_list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection); self.clip_list.currentRowChanged.connect(self._select_clip); split.addWidget(self.clip_list); root.addWidget(split,1)
         tools=QHBoxLayout()
-        for label,callback in [("Move to frame",self._move),("Trim out",self._trim),("Split",self._split),("Duplicate",self._duplicate),("Delete",self._delete),("Ripple delete",self._ripple_delete),("Slip",self._slip),("Roll boundary",self._roll),("Group selected",self._group),("Keyframe opacity",self._keyframe),("Lock track",self._lock_track),("Mute track",self._mute_track),("Toggle visibility",self._visibility),("Undo",self._undo),("Redo",self._redo),("Add marker",self._marker),("Validate",self._validate),("Compile IR",self._compile)]:
+        for label,callback in [("Move to frame",self._move),("Trim out",self._trim),("Split",self._split),("Duplicate",self._duplicate),("Delete",self._delete),("Ripple delete",self._ripple_delete),("Slip",self._slip),("Roll boundary",self._roll),("Group selected",self._group),("Keyframe opacity",self._keyframe),("Lock track",self._lock_track),("Mute track",self._mute_track),("Toggle visibility",self._visibility),("Toggle solo",self._solo_track),("Undo",self._undo),("Redo",self._redo),("Add marker",self._marker),("Validate",self._validate),("Compile IR",self._compile)]:
             b=QPushButton(label); b.clicked.connect(callback); tools.addWidget(b)
         root.addLayout(tools); self.status=QLabel("Create or open a project to begin."); root.addWidget(self.status)
     def set_project(self,project):
