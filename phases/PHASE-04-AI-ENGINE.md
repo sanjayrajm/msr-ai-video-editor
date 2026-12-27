@@ -19,21 +19,20 @@ Add optional AI analysis that turns media into structured, explainable suggestio
 11. Local model management and optional cloud-provider interface.
 12. Model version, hardware requirements and license metadata.
 
-## Proposed package areas
+## Implemented package areas
 
-- `ai/orchestrator/`: job scheduling and task lifecycle.
-- `ai/providers/`: local and optional remote model adapters.
-- `ai/speech/`: transcription and alignment.
-- `ai/audio_analysis/`: silence and voice activity.
-- `ai/scene_detection/`: shot boundaries.
-- `ai/vision/`: face/object detection adapters.
-- `ai/highlights/`: candidate scoring.
-- `ai/edit_plans/`: plan schema and validation.
-- `ui/ai_assistant/`: analysis controls and review interface.
+- `ai/orchestrator/`: cancellable job scheduling, progress, retries, snapshots and resume.
+- `ai/providers/`: model registry with local/cloud, license and hardware metadata.
+- `ai/speech/`: provider-neutral timestamped transcription and word-alignment contracts; filler-word candidates.
+- `ai/audio_analysis/`: deterministic silence and energy-based voice activity detection.
+- `ai/scene_detection/`: scene boundary detection from normalized frame descriptors.
+- `ai/vision/`: optional face/object detection provider contract and normalized detections.
+- `ai/highlights/`: explainable weighted highlight scoring.
+- `ai/edit_plans/`: validated plan schema, explicit review state and smart-highlight plan generation.
 
 ## AI edit-plan contract
 
-An edit plan must include source asset IDs, source time ranges, proposed timeline positions, operation type, explanation, confidence where meaningful, model/tool provenance and warnings. Plans are suggestions until the user approves them.
+An edit plan includes source asset IDs, source time ranges, proposed timeline positions, operation type, explanation, confidence where meaningful, model/tool provenance and warnings. Plans remain suggestions until the user explicitly approves them. This phase does not apply edits directly to a timeline.
 
 ## Safety and reliability
 
@@ -43,24 +42,21 @@ An edit plan must include source asset IDs, source time ranges, proposed timelin
 - Do not upload user media to cloud services without explicit selection and disclosure.
 - Check model licenses and redistribution terms before bundling weights.
 - Treat all model output as untrusted input and validate it before use.
+- No model weights are bundled; inference providers are optional adapters.
 
-## Deliverables
+## Deliverables and current implementation boundary
 
-- Transcription and subtitle-timing data output.
-- Silence and scene analysis.
-- Highlight candidates.
-- Reviewable edit-plan interface.
-- Local model download/selection mechanism.
-- AI job history and diagnostics.
+- Implemented: job lifecycle, transcription data contracts, silence/voice activity analysis, scene boundary algorithm, highlight scoring, filler-word detection, vision adapter contract, model metadata registry, smart-highlight plans and deterministic tests.
+- Remaining integration work: concrete speech/vision model adapters, model download UI, interactive AI review UI, and wiring approved plans into the timeline command system.
 
 ## Acceptance criteria
 
 - AI jobs can be started, monitored, cancelled and resumed where feasible.
 - Analysis results retain source time references.
 - User can inspect and reject every proposed edit.
-- Invalid plans are rejected by the timeline validator.
-- CPU-only fallback or clear unsupported-hardware messaging exists.
-- Tests use short, redistributable sample media and deterministic fixtures.
+- Invalid plans are rejected before timeline integration.
+- CPU-only deterministic fallback and hardware capability metadata exist.
+- Tests use deterministic fixtures and require no network, model downloads or GPU.
 
 ## Exit gate
 
