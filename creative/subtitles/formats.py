@@ -98,7 +98,7 @@ def parse_ass(content: str) -> list[SubtitleCue]:
         fields = dict(zip(format_fields, values))
         if not {"start", "end", "text"}.issubset(fields):
             raise ValueError("ASS Events Format must include Start, End and Text")
-        text = _ASS_TAGS.sub("", fields["text"]).replace(r"\N", "\n").replace(r"\n", "\n").replace(r"\h", " ")
+        text = _ASS_TAGS.sub("", fields["text"]).replace(r"\N", "\n").replace(r"\n", "\n").replace(r"\h", " ").replace(r"\,", ",")
         cues.append(SubtitleCue(_ass_ms(fields["start"]), _ass_ms(fields["end"]), text, fields.get("name") or None))
     if not cues and "[Events]" not in content:
         raise ValueError("ASS file is missing an Events section")
