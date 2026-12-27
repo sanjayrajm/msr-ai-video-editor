@@ -61,3 +61,4 @@ Provide creator-facing visual, audio and graphics tools that produce a polished,
 ## Exit gate
 
 Phase 06 can compose Shorts from the same creative primitives without creating a separate, incompatible rendering system.
+\n\n## Implementation progress\n\nInitial engine foundations are committed: serializable effect models, transition contracts, 3D `.cube` LUT loading/sampling, SRT round-trip, validated audio filter generation, title/lower-third models, thumbnail layout data and motion-graphics capability metadata. The creator-facing panels, ASS support, renderer integration, preset persistence and end-to-end preview/render parity remain outstanding.\n
