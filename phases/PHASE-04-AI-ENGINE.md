@@ -29,7 +29,8 @@ Add optional AI analysis that turns media into structured, explainable suggestio
 - `ai/vision/`: optional face/object detection provider contract, normalized detections and OpenCV Haar face adapter (no identity recognition).
 - `ai/highlights/`: explainable weighted highlight scoring.
 - `ai/edit_plans/`: validated plan schema, explicit review state and smart-highlight plan generation.
-- `ui/ai_assistant/`: integrated desktop workspace for job monitoring and explicit plan approval/rejection.
+- `ai/edit_plans/timeline_adapter.py`: converts approved suggestions into frame-based clips.
+- `ui/ai_assistant/`: integrated desktop workspace for scene/transcription jobs, job-result inspection and explicit plan approval/rejection/application.
 
 ## AI edit-plan contract
 
