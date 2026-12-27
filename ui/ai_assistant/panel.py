@@ -1,5 +1,6 @@
 """Desktop AI job monitor and explicit edit-plan review panel."""
-from __future__ import annotations\nfrom pathlib import Path
+from __future__ import annotations
+from pathlib import Path
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget
 from ai.models import JobState
@@ -39,7 +40,7 @@ class AIAssistantPanel(QWidget):
             lines.append(f"Language: {result.language or 'unknown'}")
             for segment in result.segments[:50]: lines.append(f"{segment.start:.2f}s–{segment.end:.2f}s  {segment.text}")
         elif result is not None: lines.append(str(result))
-        self.job_details.setText("\\n".join(lines))
+        self.job_details.setText("\n".join(lines))
 
     def scan_scenes(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Select video for scene analysis", "", "Video files (*.mp4 *.mov *.mkv *.avi *.webm);;All files (*)")
