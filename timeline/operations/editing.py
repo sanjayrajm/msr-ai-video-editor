@@ -79,7 +79,7 @@ def slide_clip(track: Track,clip_id: str,delta: int) -> None:
     if previous is None or following is None: raise ValueError("Slide requires adjacent clips on both sides")
     if clip.position+delta<previous.position+1 or clip.end+delta>following.end-1: raise ValueError("Slide would exceed neighboring clip handles")
     if previous.source_out+delta<=previous.source_in or following.source_in+delta<0: raise ValueError("Slide would create invalid source ranges")
-    previous.source_out+=delta; clip.position+=delta; following.source_in+=delta
+    previous.source_out+=delta; clip.position+=delta; following.position+=delta; following.source_in+=delta
 
 def group_clips(tracks: list[Track],clip_ids: set[str],group_id: str) -> None:
     found=[]
