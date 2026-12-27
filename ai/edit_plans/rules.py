@@ -1,6 +1,6 @@
 """Deterministic smart-edit rules that generate suggestions, never mutate timelines."""
 from __future__ import annotations
-from ai.models import ModelInfo, TimeRange
+from ai.models import ModelInfo
 from ai.highlights.scoring import HighlightCandidate
 from ai.edit_plans.plans import EditPlan, EditSuggestion
 
