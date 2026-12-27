@@ -3,7 +3,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QListWidget,QComboBox,QLabel,QSpinBox,QMessageBox,QInputDialog,QSplitter
 from timeline.model.entities import Sequence,Track,Clip,Marker
-from timeline.operations.editing import insert_clip,move_clip,trim_clip,split_clip,duplicate_clip,delete_clip
+from timeline.operations.editing import insert_clip,move_clip,trim_clip,split_clip,duplicate_clip,delete_clip,ripple_delete,slip_clip,snap_frame,snapping_points,group_clips,set_keyframe
 from timeline.commands.base import CallableCommand
 from timeline.service import TimelineService
 from timeline.serialization.repository import TimelineRepository
@@ -20,10 +20,10 @@ class TimelinePanel(QWidget):
         self.add_clip=QPushButton("Add media"); self.add_clip.clicked.connect(self._add_clip)
         for w in (self.sequence_name,self.track_choice,self.media_choice,self.position,self.add_track,self.add_clip): top.addWidget(w)
         root.addLayout(top)
-        split=QSplitter(Qt.Orientation.Vertical); self.track_list=QListWidget(); self.track_list.currentRowChanged.connect(self._select_track); split.addWidget(self.track_list)
+        split=QSplitter(Qt.Orientation.Vertical); self.track_list=QListWidget(); split.addWidget(self.track_list)
         self.clip_list=QListWidget(); self.clip_list.currentRowChanged.connect(self._select_clip); split.addWidget(self.clip_list); root.addWidget(split,1)
         tools=QHBoxLayout()
-        for label,callback in [("Move to frame",self._move),("Trim out",self._trim),("Split",self._split),("Duplicate",self._duplicate),("Delete",self._delete),("Undo",self._undo),("Redo",self._redo),("Add marker",self._marker),("Validate",self._validate),("Compile IR",self._compile)]:
+        for label,callback in [("Move to frame",self._move),("Trim out",self._trim),("Split",self._split),("Duplicate",self._duplicate),("Delete",self._delete),("Ripple delete",self._ripple_delete),("Slip",self._slip),("Group selected",self._group),("Keyframe opacity",self._keyframe),("Undo",self._undo),("Redo",self._redo),("Add marker",self._marker),("Validate",self._validate),("Compile IR",self._compile)]:
             b=QPushButton(label); b.clicked.connect(callback); tools.addWidget(b)
         root.addLayout(tools); self.status=QLabel("Create or open a project to begin."); root.addWidget(self.status)
     def set_project(self,project):
@@ -85,7 +85,7 @@ class TimelinePanel(QWidget):
     def _move(self):
         track=self._current_track(); clip=self._selected_clip()
         if not track or not clip: return
-        old=clip.position; new=self.position.value()
+        old=clip.position; new=snap_frame(self.position.value(),snapping_points(self.sequence,clip.id),5)
         try: self.service.execute(CallableCommand(lambda:move_clip(track,clip.id,new),lambda:move_clip(track,clip.id,old)))
         except Exception as exc: QMessageBox.warning(self,"Move failed",str(exc))
     def _trim(self):
@@ -125,7 +125,7 @@ class TimelinePanel(QWidget):
         index=track.clips.index(clip)
         self.service.execute(CallableCommand(lambda:delete_clip(track,clip.id),lambda:insert_clip(track,clip)))
         self.selected_clip_id=None
-    def _undo(self):
+    def _ripple_delete(self):\n        track=self._current_track(); clip=self._selected_clip()\n        if not track or not clip: return\n        snapshot=[(item,item.position) for item in track.clips]\n        def do(): ripple_delete(track,clip.id)\n        def undo():\n            track.clips.append(clip)\n            for item,position in snapshot: item.position=position\n            track.clips.sort(key=lambda item:item.position)\n        self.service.execute(CallableCommand(do,undo)); self.selected_clip_id=None\n    def _slip(self):\n        track=self._current_track(); clip=self._selected_clip()\n        if not track or not clip: return\n        delta,ok=QInputDialog.getInt(self,"Slip clip","Source frame offset:",0,-100000,100000)\n        if ok and delta:\n            try: self.service.execute(CallableCommand(lambda:slip_clip(track,clip.id,delta),lambda:slip_clip(track,clip.id,-delta)))\n            except Exception as exc: QMessageBox.warning(self,"Slip failed",str(exc))\n    def _group(self):\n        track=self._current_track()\n        if not track: return\n        ids={item.id for item in track.clips if item.id==self.selected_clip_id}\n        if len(ids)<1: return\n        from timeline.model.entities import new_id\n        group_clips([track],ids,new_id()); self.refresh(); self.status.setText("Selected clip grouped.")\n    def _keyframe(self):\n        clip=self._selected_clip()\n        if not clip: return\n        value,ok=QInputDialog.getDouble(self,"Opacity keyframe","Opacity (0–1):",1.0,0.0,1.0,2)\n        if ok:\n            set_keyframe(clip,"opacity",max(0,self.position.value()-clip.position),value); self.refresh()\n    def _undo(self):
         if self.service: self.service.undo()
     def _redo(self):
         if self.service: self.service.redo()
