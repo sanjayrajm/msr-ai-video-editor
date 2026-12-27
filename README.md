@@ -78,6 +78,8 @@ FFmpeg and FFprobe must be installed separately and available on PATH for media 
 - Scene-boundary detection from normalized frame descriptors.
 - Explainable highlight scoring and configurable smart-highlight edit-plan generation.
 - Pluggable face/object detection interface and local/cloud model provenance registry.
+- Optional faster-whisper local transcription adapter and OpenCV scene/face detection adapters.
+- Integrated AI Assistant desktop tab for job monitoring and explicit edit-plan review.
 - Validated edit-plan schema with confidence, source ranges, warnings, and explicit approve/reject workflow.
 - Deterministic tests run without downloading model weights, cloud access or GPU hardware.
 
@@ -113,4 +115,4 @@ Run tests with `pytest` and lint with `ruff check .`.
 
 ## Current status
 
-**Phase 01–04 source foundations committed; runtime verification is still required.** Phase 04 provides deterministic AI-analysis primitives and provider contracts. Concrete model inference adapters and the interactive AI review UI remain integration work. Phases 05–08 remain planned.
+**Phase 01–04 source foundations committed; runtime verification is still required.** Phase 04 provides deterministic AI-analysis primitives and provider contracts. Optional local Whisper/OpenCV adapters and the AI Assistant review workspace are now included; model selection/download UX, direct analysis launch workflows and applying approved plans through timeline commands remain integration work. Phases 05–08 remain planned.
