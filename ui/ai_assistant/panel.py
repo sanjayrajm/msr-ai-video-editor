@@ -139,7 +139,8 @@ class AIAssistantPanel(QWidget):
             summary = f"{snap.name} · {snap.state.value} · {snap.progress:.0%} · {snap.message}"
             if snap.state is JobState.FAILED and snap.error: summary += f" · {snap.error}"
             self.jobs.addItem(summary)
-        active = sum(s.state in {JobState.QUEUED, JobState.RUNNING, JobState.CANCELLING} for s in snapshots)\n        if snapshots: self._show_job(self.jobs.currentRow() if self.jobs.currentRow() >= 0 else len(snapshots) - 1)
+        active = sum(s.state in {JobState.QUEUED, JobState.RUNNING, JobState.CANCELLING} for s in snapshots)
+        if snapshots: self._show_job(self.jobs.currentRow() if self.jobs.currentRow() >= 0 else len(snapshots) - 1)
         self.status.setText(f"{active} active job(s) · {len(snapshots)} job(s) in this session")
     def cancel_selected(self) -> None:
         row = self.jobs.currentRow(); snapshots = self.manager.list_jobs()
