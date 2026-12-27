@@ -113,4 +113,4 @@ Run tests with `pytest` and lint with `ruff check .`.
 
 ## Current status
 
-**Phase 01, Phase 02 and Phase 03 source implementations committed; runtime verification is still required.** The application has not yet been executed in a clean target environment from this repository. Phases 04–08 remain planned and untouched.
+**Phase 01–04 source foundations committed; runtime verification is still required.** Phase 04 provides deterministic AI-analysis primitives and provider contracts. Concrete model inference adapters and the interactive AI review UI remain integration work. Phases 05–08 remain planned.
