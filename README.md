@@ -115,4 +115,4 @@ Run tests with `pytest` and lint with `ruff check .`.
 
 ## Current status
 
-**Phase 01–04 source foundations committed; runtime verification is still required.** Phase 04 provides deterministic AI-analysis primitives and provider contracts. Optional local Whisper/OpenCV adapters and the AI Assistant review workspace are now included; model selection/download UX, direct analysis launch workflows and applying approved plans through timeline commands remain integration work. Phases 05–08 remain planned.
+**Phase 01–04 source foundations committed; runtime verification is still required.** Phase 04 provides deterministic AI-analysis primitives and provider contracts. Optional local Whisper/OpenCV adapters and the AI Assistant review workspace are now included; model selection/download UX, persistent job/plan history and broader object-detection models remain future integration work. Phases 05–08 remain planned.
