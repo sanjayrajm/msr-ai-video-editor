@@ -25,7 +25,7 @@ class Clip:
     name: str="Clip"
     enabled: bool=True
     volume: list[Keyframe]=field(default_factory=list)
-    opacity: list[Keyframe]=field(default_factory=list)
+    opacity: list[Keyframe]=field(default_factory=list)\n    group_id: str | None=None
     @property
     def duration(self) -> int: return self.source_out-self.source_in
     @property
@@ -95,4 +95,4 @@ class Sequence:
             for c in raw.get("clips",[]):
                 c=dict(c); c["volume"]=[Keyframe(**x) for x in c.get("volume",[])]; c["opacity"]=[Keyframe(**x) for x in c.get("opacity",[])]; clips.append(Clip(**c))
             tracks.append(Track(id=raw["id"],name=raw["name"],kind=raw["kind"],clips=clips,muted=raw.get("muted",False),solo=raw.get("solo",False),visible=raw.get("visible",True),locked=raw.get("locked",False)))
-        return cls(id=data["id"],name=data["name"],fps_num=data["fps_num"],fps_den=data["fps_den"],width=data["width"],height=data["height"],tracks=tracks,markers=[Marker(**m) for m in data.get("markers",[])],transitions=[Transition(**t) for t in data.get("transitions",[])],schema_version=data["schema_version"])
+        return cls(id=data["id"],name=data["name"],fps_num=data["fps_num"],fps_den=data["fps_den"],width=data["width"],height=data["height"],tracks=tracks,markers=[Marker(**m) for m in data.get("markers",[])],transitions=[Transition(**t) for t in data.get("transitions",[])],nested_sequences=data.get("nested_sequences",[]),schema_version=data["schema_version"])
