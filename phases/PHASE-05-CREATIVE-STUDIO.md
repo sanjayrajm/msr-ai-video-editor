@@ -1,0 +1,63 @@
+# Phase 05 – Creative Editing Studio
+
+## Goal
+
+Provide creator-facing visual, audio and graphics tools that produce a polished, editable video.
+
+## Scope
+
+1. Video effects pipeline with parameterized, serializable effects.
+2. Transition library including cuts, dissolves and supported wipes.
+3. Color correction controls for exposure, contrast, white balance, saturation and curves where feasible.
+4. LUT import and application, including supported .cube formats.
+5. Audio controls: gain, fades, EQ, compression and supported noise reduction.
+6. Subtitle editor with SRT and ASS import/export, styling and timing adjustment.
+7. Text/title overlays, lower thirds and reusable templates.
+8. Motion-graphics template support with documented capabilities.
+9. Thumbnail composition workspace.
+10. Effect presets and user preset management.
+11. Preview/render parity checks for supported effects.
+
+## Proposed package areas
+
+- `creative/effects/`
+- `creative/transitions/`
+- `creative/color/`
+- `creative/lut/`
+- `creative/audio/`
+- `creative/subtitles/`
+- `creative/titles/`
+- `creative/motion_graphics/`
+- `creative/thumbnails/`
+- `ui/effects/`, `ui/color/`, `ui/audio/`, `ui/subtitles/`
+
+## Design principles
+
+- Effects are non-destructive and stored as parameters in the project.
+- Every effect declares supported input/output formats and render requirements.
+- Preview quality may be reduced, but final rendering must use declared quality settings.
+- LUTs and templates must include attribution/license metadata when required.
+- Audio processing must avoid clipping and preserve source media.
+
+## Deliverables
+
+- Effect and transition browser.
+- Color correction and LUT workflow.
+- Audio processing panel.
+- Subtitle editor and export.
+- Titles and lower-third templates.
+- Thumbnail creator.
+- Preset save/load functionality.
+
+## Acceptance criteria
+
+- Creative settings persist after project reopen.
+- Supported effects render consistently with preview within documented tolerances.
+- Subtitle timing and encoding round-trip correctly.
+- Audio output is checked for clipping and missing streams.
+- Invalid LUTs, fonts and templates fail with clear errors.
+- Tests cover effect serialization, subtitle formats and audio filter generation.
+
+## Exit gate
+
+Phase 06 can compose Shorts from the same creative primitives without creating a separate, incompatible rendering system.
