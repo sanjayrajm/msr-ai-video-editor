@@ -29,4 +29,4 @@ Settings, SQLite metadata, logs, backups and recovery snapshots are stored in th
 
 ## Phase status
 
-Phase 01 foundation, Phase 02 media ingestion/playback, Phase 03 timeline/editing, and Phase 04 AI analysis foundations are implemented in source. Phase 04 currently provides provider-neutral contracts and deterministic CPU-based analysis; concrete model inference adapters and the interactive AI review UI remain future integration work. Runtime verification on a clean target environment is still required. Phases 05–08 remain planned.
+Phase 01 foundation, Phase 02 media ingestion/playback, Phase 03 timeline/editing, and Phase 04 AI analysis foundations are implemented in source. Phase 04 provides deterministic CPU analysis, optional faster-whisper and OpenCV adapters, and an AI Assistant review workspace. Install optional extras with `pip install -e '.[ai-speech]'` or `pip install -e '.[ai-vision]'`. Model downloads are not started automatically. Direct analysis launch workflows and applying approved plans through timeline commands remain integration work. Runtime verification on a clean target environment is still required. Phases 05–08 remain planned.
