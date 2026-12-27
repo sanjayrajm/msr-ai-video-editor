@@ -70,6 +70,19 @@ FFmpeg and FFprobe must be installed separately and available on PATH for media 
 - Timeline validation and renderer-neutral Render IR compilation.
 - Initial multitrack timeline UI integrated with project save and autosave.
 
+## Phase 04 implementation
+
+- Cancellable background AI job manager with progress, retry, job history and resume for failed/cancelled jobs.
+- Provider-neutral timestamped transcription and word-alignment data contracts, plus filler-word detection.
+- Deterministic PCM silence and voice-activity analysis.
+- Scene-boundary detection from normalized frame descriptors.
+- Explainable highlight scoring and configurable smart-highlight edit-plan generation.
+- Pluggable face/object detection interface and local/cloud model provenance registry.
+- Validated edit-plan schema with confidence, source ranges, warnings, and explicit approve/reject workflow.
+- Deterministic tests run without downloading model weights, cloud access or GPU hardware.
+
+Model-specific inference adapters and the interactive AI review UI are extension points; this phase establishes tested contracts and deterministic analysis foundations without bundling model weights or uploading media.
+
 ## Architecture principles
 
 - **Local-first:** source media remains on the user's machine by default.
