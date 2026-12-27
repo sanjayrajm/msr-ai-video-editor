@@ -91,7 +91,7 @@ Model-specific inference adapters and the interactive AI review UI are extension
 - Strict 3D `.cube` LUT parsing and trilinear sampling.
 - SRT parsing/export with validated millisecond timing.
 - Validated FFmpeg audio filter-chain generation for gain, fades, high/low-pass filtering and compression.
-- Color correction model for exposure, contrast, saturation, temperature and tint, with FFmpeg filter generation.
+- Color correction model for exposure, contrast, saturation, temperature and tint, with non-destructive FFmpeg video rendering; optional validated 3D `.cube` LUTs can be applied through FFmpeg `lut3d`.
 - Title/lower-third overlay models with frame-timed FFmpeg drawtext rendering and safe textfile-based overlays; thumbnail layout models and motion-graphics capability contracts.
 - Versioned JSON effect presets with path-safe IDs, atomic writes and round-trip loading.
 - UI panels, ASS support and subtitle/title video rendering are available; LUT/color/effects/transitions render integration and project persistence integration remain in progress.
@@ -126,4 +126,4 @@ Run tests with `pytest` and lint with `ruff check .`.
 
 ## Current status
 
-**Phase 01–04 foundations and Phase 05 creative engine foundations are committed; runtime verification is still required.** Phase 05 now includes color filter generation and persistent effect preset storage, with creator-facing panels and subtitle/title rendering integration now available; full color/effects/transitions rendering and project persistence are still in progress.
+**Phase 01–04 foundations and Phase 05 creative engine foundations are committed; runtime verification is still required.** Phase 05 now includes color filter generation and persistent effect preset storage, with creator-facing panels and subtitle/title rendering integration now available; effects/transitions rendering, live color preview and project persistence are still in progress.
