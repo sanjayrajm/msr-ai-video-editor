@@ -24,7 +24,7 @@ def test_split_duplicate_delete_and_ripple():
     assert c.end==40 and not t.clips[1:]
 
 def test_move_and_trim_preserve_ranges_and_reject_overlap():
-    _,t,c=setup(); other=Clip.create("media-2",100,0,50,"B"); insert_clip(t,other)
+    _,t,c=setup(); other=Clip.create("media-2",150,0,50,"B"); insert_clip(t,other)
     move_clip(t,c.id,20); assert c.source_in==0 and c.source_out==100
     with pytest.raises(ValueError): move_clip(t,c.id,80)
     with pytest.raises(ValueError): trim_clip(t,c.id,0,200)
