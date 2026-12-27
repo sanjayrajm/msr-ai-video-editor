@@ -74,3 +74,9 @@ The desktop shell now includes a Creative Studio tab with validated color correc
 The desktop shell now includes a Subtitles & Titles tab. It supports importing/editing/exporting SRT and ASS subtitle cues, adding/removing cues, and creating frame-based title/lower-third overlays with font size, alignment, text color and normalized position. Title overlays can be exported as JSON sidecar data. ASS import currently normalizes inline style tags to plain text and ASS export uses a documented default style; full per-cue ASS style editing and timeline/project persistence are still pending.
 
 A Thumbnail Creator desktop tab is now available. It provides a 1280×720 canvas, optional background image, editable title text, font size, normalized position, text/stroke colors, live preview and PNG export. The thumbnail model is validated by dedicated tests. This is a first text-over-background composition tool; multiple text layers, stickers, shapes and advanced image adjustments remain future enhancements.
+
+## Subtitle burn-in rendering
+
+The subtitle editor now includes **Burn subtitles into video**. It reads the current cue table, lets the user choose a source video and a separate MP4 destination, writes a temporary SRT file, and invokes FFmpeg's `subtitles` video filter to burn captions into a newly encoded H.264 video with AAC audio. The source file is never overwritten; output is written to a sibling temporary file and atomically moved into place only after FFmpeg succeeds. Cancellation and failure cleanup are supported in the render helper. FFmpeg builds must include the `subtitles` filter (libass) for this feature.
+
+The renderer is covered by mocked subprocess tests for argument construction, source preservation, empty cue rejection and unsupported codec rejection. The title overlays remain JSON sidecar data at this stage; they are not yet burned into the video.
