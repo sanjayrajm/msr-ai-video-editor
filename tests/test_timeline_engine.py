@@ -1,6 +1,6 @@
 import pytest
 from timeline.model.entities import Clip,Sequence,Track
-from timeline.operations.editing import insert_clip,move_clip,trim_clip,split_clip,duplicate_clip,delete_clip,ripple_delete,snap_frame,snapping_points,slip_clip,roll_edit,slide_clip,group_clips,set_keyframe
+from timeline.operations.editing import insert_clip,move_clip,trim_clip,split_clip,duplicate_clip,delete_clip,ripple_delete,snap_frame,snapping_points,slip_clip,roll_edit,slide_clip,group_clips,set_keyframe,seconds_to_frames,frames_to_seconds
 from timeline.validation.validator import TimelineValidator
 from timeline.serialization.repository import TimelineRepository
 from timeline.compiler.compiler import TimelineCompiler,TimelineCompileError
