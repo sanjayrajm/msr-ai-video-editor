@@ -25,7 +25,7 @@ def test_title_render_uses_textfile_and_frame_timing(tmp_path):
             return 0
 
     title = TitleOverlay(
-        "Hello, title: 100%\\nSecond line",
+        "Hello, title: 100%\nSecond line",
         30,
         90,
         0.5,
@@ -41,7 +41,7 @@ def test_title_render_uses_textfile_and_frame_timing(tmp_path):
     assert "textfile=" in captured["filter"]
     assert title.text not in captured["filter"]
     assert "fontsize=72" in captured["filter"]
-    assert "between(t\\\\,1.00000000\\\\,3.00000000)" in captured["filter"]
+    assert "between(t\\,1.00000000\\,3.00000000)" in captured["filter"]
 
 
 def test_title_render_rejects_empty_titles(tmp_path):
