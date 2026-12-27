@@ -19,7 +19,7 @@ class MainWindow(QMainWindow):
         self.projects=projects; self.diagnostics=diagnostics; self.media_repository=media_repository; self.media_importer=media_importer
         self.setWindowTitle("MSR AI Video Editor"); self.resize(1360,850); self.setMinimumSize(1000,650)
         central=QWidget(); root=QVBoxLayout(central)
-        root.addWidget(QLabel("<h1>MSR AI Video Editor</h1><p>Editing workspace · Phase 04 AI</p>"))
+        root.addWidget(QLabel("<h1>MSR AI Video Editor</h1><p>Editing workspace · Creative Studio + AI</p>"))
         actions=QHBoxLayout()
         for label,callback in [("New Project",self._new_project),("Open Project",self._open_project),("Save Project",self._save_project),("Settings",self._settings),("System Diagnostics",self._diagnostics),("About",self._about)]:
             button=QPushButton(label); button.clicked.connect(callback); actions.addWidget(button)
