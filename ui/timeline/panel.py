@@ -125,7 +125,37 @@ class TimelinePanel(QWidget):
         index=track.clips.index(clip)
         self.service.execute(CallableCommand(lambda:delete_clip(track,clip.id),lambda:insert_clip(track,clip)))
         self.selected_clip_id=None
-    def _ripple_delete(self):\n        track=self._current_track(); clip=self._selected_clip()\n        if not track or not clip: return\n        snapshot=[(item,item.position) for item in track.clips]\n        def do(): ripple_delete(track,clip.id)\n        def undo():\n            track.clips.append(clip)\n            for item,position in snapshot: item.position=position\n            track.clips.sort(key=lambda item:item.position)\n        self.service.execute(CallableCommand(do,undo)); self.selected_clip_id=None\n    def _slip(self):\n        track=self._current_track(); clip=self._selected_clip()\n        if not track or not clip: return\n        delta,ok=QInputDialog.getInt(self,"Slip clip","Source frame offset:",0,-100000,100000)\n        if ok and delta:\n            try: self.service.execute(CallableCommand(lambda:slip_clip(track,clip.id,delta),lambda:slip_clip(track,clip.id,-delta)))\n            except Exception as exc: QMessageBox.warning(self,"Slip failed",str(exc))\n    def _group(self):\n        track=self._current_track()\n        if not track: return\n        ids={item.id for item in track.clips if item.id==self.selected_clip_id}\n        if len(ids)<1: return\n        from timeline.model.entities import new_id\n        group_clips([track],ids,new_id()); self.refresh(); self.status.setText("Selected clip grouped.")\n    def _keyframe(self):\n        clip=self._selected_clip()\n        if not clip: return\n        value,ok=QInputDialog.getDouble(self,"Opacity keyframe","Opacity (0–1):",1.0,0.0,1.0,2)\n        if ok:\n            set_keyframe(clip,"opacity",max(0,self.position.value()-clip.position),value); self.refresh()\n    def _undo(self):
+    def _ripple_delete(self):
+        track=self._current_track(); clip=self._selected_clip()
+        if not track or not clip: return
+        snapshot=[(item,item.position) for item in track.clips]
+        def do(): ripple_delete(track,clip.id)
+        def undo():
+            track.clips.append(clip)
+            for item,position in snapshot: item.position=position
+            track.clips.sort(key=lambda item:item.position)
+        self.service.execute(CallableCommand(do,undo)); self.selected_clip_id=None
+    def _slip(self):
+        track=self._current_track(); clip=self._selected_clip()
+        if not track or not clip: return
+        delta,ok=QInputDialog.getInt(self,"Slip clip","Source frame offset:",0,-100000,100000)
+        if ok and delta:
+            try: self.service.execute(CallableCommand(lambda:slip_clip(track,clip.id,delta),lambda:slip_clip(track,clip.id,-delta)))
+            except Exception as exc: QMessageBox.warning(self,"Slip failed",str(exc))
+    def _group(self):
+        track=self._current_track()
+        if not track: return
+        ids={item.id for item in track.clips if item.id==self.selected_clip_id}
+        if len(ids)<1: return
+        from timeline.model.entities import new_id
+        group_clips([track],ids,new_id()); self.refresh(); self.status.setText("Selected clip grouped.")
+    def _keyframe(self):
+        clip=self._selected_clip()
+        if not clip: return
+        value,ok=QInputDialog.getDouble(self,"Opacity keyframe","Opacity (0–1):",1.0,0.0,1.0,2)
+        if ok:
+            set_keyframe(clip,"opacity",max(0,self.position.value()-clip.position),value); self.refresh()
+    def _undo(self):
         if self.service: self.service.undo()
     def _redo(self):
         if self.service: self.service.redo()
