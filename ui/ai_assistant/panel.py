@@ -8,9 +8,9 @@ from ai.edit_plans.plans import EditPlan
 from ai.orchestrator.manager import AIJobManager
 
 class AIAssistantPanel(QWidget):
-    def __init__(self, parent=None, apply_plan_callback=None, asset_provider=None):
+    def __init__(self, parent=None, apply_plan_callback=None, asset_provider=None, sequence_provider=None):
         super().__init__(parent)
-        self.apply_plan_callback = apply_plan_callback; self.asset_provider = asset_provider; self.manager = AIJobManager(); self.plans: dict[str, EditPlan] = {}; self.known_asset_ids: set[str] = set()
+        self.apply_plan_callback = apply_plan_callback; self.asset_provider = asset_provider; self.sequence_provider = sequence_provider; self.manager = AIJobManager(); self.plans: dict[str, EditPlan] = {}; self.known_asset_ids: set[str] = set()
         root = QVBoxLayout(self)
         root.addWidget(QLabel("<h2>AI Assistant</h2><p>Local-first analysis · review every proposed edit before approval</p>"))
         split = QSplitter(); jobs_widget = QWidget(); jl = QVBoxLayout(jobs_widget); jl.addWidget(QLabel("Analysis jobs"))
@@ -81,8 +81,11 @@ class AIAssistantPanel(QWidget):
             if end - start < 0.25: continue
             score = boundaries[index - 1].score if index > 0 and index - 1 < len(boundaries) else 0.5
             candidates.append(HighlightCandidate(TimeRange(start, end), max(0.0, min(1.0, score)), (f"scene-cut-confidence={score:.2f}",)))
+        sequence = self.sequence_provider() if self.sequence_provider else None
+        fps_num = sequence.fps_num if sequence else 30
+        fps_den = sequence.fps_den if sequence else 1
         model = ModelInfo("opencv-hsv-scene", "OpenCV scene heuristic", "local", "OpenCV", "Apache-2.0", ("cpu",), True, "Scene-boundary heuristic only; not semantic highlight understanding")
-        plan = highlight_edit_plan(str(uuid4()), asset.id, candidates, 30, 1, model, min_score=0.0)
+        plan = highlight_edit_plan(str(uuid4()), asset.id, candidates, fps_num, fps_den, model, min_score=0.0)
         plan.warnings.append("Scene-only draft: inspect every range; scene cuts do not establish semantic importance.")
         self.add_plan(plan, {item.id for item in assets})
         self.status.setText(f"Created reviewable scene-based plan with {len(plan.suggestions)} suggestion(s). Nothing was edited yet.")
