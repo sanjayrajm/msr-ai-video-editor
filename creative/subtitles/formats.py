@@ -50,8 +50,8 @@ def export_srt(cues: list[SubtitleCue]) -> str:
     return "\n\n".join(f"{i}\n{_stamp(c.start_ms)} --> {_stamp(c.end_ms)}\n{c.text}" for i, c in enumerate(ordered, 1)) + ("\n" if ordered else "")
 
 
-_ASS_TIME = re.compile(r"^(\\d+):(\\d{2}):(\\d{2})[.](\\d{2})$")
-_ASS_TAGS = re.compile(r"\\{[^}]*\\}")
+_ASS_TIME = re.compile(r"^(\d+):(\d{2}):(\d{2})[.](\d{2})$")
+_ASS_TAGS = re.compile(r"\{[^}]*\}")
 
 
 def _ass_ms(value: str) -> int:
@@ -77,7 +77,8 @@ def parse_ass(content: str) -> list[SubtitleCue]:
     in_events = False
     format_fields: list[str] = []
     cues: list[SubtitleCue] = []
-    for line_no, raw in enumerate(content.replace("\\r\\n", "\\n").replace("\\r", "\\n").splitlines(), 1):
+    normalized = content.replace("\r\n", "\n").replace("\r", "\n")
+    for line_no, raw in enumerate(normalized.splitlines(), 1):
         line = raw.strip()
         if line.startswith("[") and line.endswith("]"):
             in_events = line.lower() == "[events]"
@@ -95,9 +96,9 @@ def parse_ass(content: str) -> list[SubtitleCue]:
         if len(values) != len(format_fields):
             raise ValueError(f"Invalid ASS Dialogue event at line {line_no}")
         fields = dict(zip(format_fields, values))
-        if "start" not in fields or "end" not in fields or "text" not in fields:
+        if not {"start", "end", "text"}.issubset(fields):
             raise ValueError("ASS Events Format must include Start, End and Text")
-        text = _ASS_TAGS.sub("", fields["text"]).replace(r"\\N", "\\n").replace(r"\\n", "\\n").replace(r"\\h", " ")
+        text = _ASS_TAGS.sub("", fields["text"]).replace(r"\N", "\n").replace(r"\n", "\n").replace(r"\h", " ")
         cues.append(SubtitleCue(_ass_ms(fields["start"]), _ass_ms(fields["end"]), text, fields.get("name") or None))
     if not cues and "[Events]" not in content:
         raise ValueError("ASS file is missing an Events section")
@@ -115,7 +116,7 @@ def export_ass(cues: list[SubtitleCue]) -> str:
         "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
     ]
     for cue in sorted(cues, key=lambda item: (item.start_ms, item.end_ms)):
-        text = cue.text.replace("\\r\\n", "\\n").replace("\\r", "\\n").replace("\\n", r"\\N").replace(",", r"\\,")
+        text = cue.text.replace("\r\n", "\n").replace("\r", "\n").replace("\n", r"\N").replace(",", r"\,")
         name = (cue.identifier or "Default").replace(",", "")
         lines.append(f"Dialogue: 0,{_ass_stamp(cue.start_ms)},{_ass_stamp(cue.end_ms)},Default,{name},0,0,0,,{text}")
-    return "\\n".join(lines) + "\\n"
+    return "\n".join(lines) + "\n"
