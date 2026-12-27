@@ -8,6 +8,7 @@ from ui.shell.theme import DARK_STYLESHEET,LIGHT_STYLESHEET
 from ui.media_browser.panel import MediaBrowserPanel
 from ui.preview.player import PreviewPlayer
 from ui.timeline.panel import TimelinePanel
+from ui.ai_assistant.panel import AIAssistantPanel
 logger=logging.getLogger(__name__)
 
 class MainWindow(QMainWindow):
@@ -25,6 +26,7 @@ class MainWindow(QMainWindow):
         self.media_panel=MediaBrowserPanel(media_repository,media_importer) if media_repository and media_importer else QWidget()
         self.preview=PreviewPlayer(); media_page=QWidget(); ml=QVBoxLayout(media_page); ml.addWidget(self.media_panel,3); ml.addWidget(self.preview,2); self.tabs.addTab(media_page,"Media & Preview")
         self.timeline_panel=TimelinePanel(media_repository) if media_repository else QWidget(); self.tabs.addTab(self.timeline_panel,"Timeline")
+        self.ai_panel=AIAssistantPanel(self); self.tabs.addTab(self.ai_panel,"AI Assistant")
         if hasattr(self.media_panel,"asset_selected"): self.media_panel.asset_selected.connect(self.preview.open_media)
         self.setCentralWidget(central); self.setStatusBar(QStatusBar()); self.statusBar().showMessage("Ready")
         self._apply_theme(); self._refresh_recent(); self.timer=QTimer(self); self.timer.timeout.connect(self._autosave); self.timer.start(self.settings.autosave_interval_seconds*1000); self._check_recovery()
@@ -86,4 +88,4 @@ class MainWindow(QMainWindow):
             if choice==QMessageBox.StandardButton.Save:
                 try: self._save_timeline(); self.projects.save()
                 except Exception as exc: QMessageBox.critical(self,"Save failed",str(exc)); event.ignore(); return
-        self.projects.close(); event.accept()
+        self.projects.close(); self.ai_panel.shutdown(); event.accept()
