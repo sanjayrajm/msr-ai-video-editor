@@ -88,3 +88,10 @@ The Subtitles & Titles tab now includes **Render titles into video**. It renders
 Title text is passed to FFmpeg through temporary UTF-8 text files rather than interpolated into filter expressions. The renderer validates frame rate and encoding options, preserves the source, supports cancellation, writes to a temporary output and atomically moves the completed render into place. FFmpeg must be built with the `drawtext` filter (commonly enabled through libfreetype).
 
 Automated tests cover timed filter generation, textfile-based text handling, invalid frame rates, empty overlay lists and source overwrite protection. This first renderer supports text, size, color, alignment and normalized placement; font-family/weight fidelity, animated title keyframes, and full project/timeline persistence remain outstanding.
+
+
+## Color correction and 3D LUT rendering
+
+The Creative Studio color panel now has **Render color-graded video**. It renders the current exposure, contrast, saturation, temperature and tint settings into a separate MP4 output. If a valid 3D `.cube` LUT has been imported, the same render applies it after the color correction stage using FFmpeg's `lut3d` filter. The renderer validates the LUT before launching FFmpeg, uses an argument list (no shell), preserves the original media and atomically publishes the completed output. FFmpeg builds need the `lut3d` filter when a LUT is selected.
+
+Tests cover color filter generation, optional LUT application, invalid LUT rejection before process launch, source preservation and overwrite protection. This integration is a first final-render path: interactive preview parity, LUT intensity/blending, timeline effect-stack composition and project-linked color settings remain outstanding.
