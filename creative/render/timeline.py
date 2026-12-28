@@ -218,7 +218,7 @@ def render_timeline(
                 input_id = input_index[clip.id]
                 chain = (
                     f"[{input_id}:v:0]trim=start={source_in:.8f}:duration={duration:.8f},"
-                    f"setpts=PTS-STARTPTS,fps={fps:.8f},"
+                    f"setpts=PTS-STARTPTS,fps={fps:.8f},settb=AVTB,"
                     f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
                     f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p"
                 )

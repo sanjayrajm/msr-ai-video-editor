@@ -77,17 +77,24 @@ class MainWindow(QMainWindow):
         except Exception as exc: QMessageBox.warning(self,"Recent project unavailable",str(exc))
     def _save_timeline(self):
         if hasattr(self,"timeline_panel") and hasattr(self.timeline_panel,"save_to_project"): self.timeline_panel.save_to_project()
+    def _save_creative_settings(self):
+        if self.projects.current is None: return
+        from project.creative_settings import capture_creative_settings
+        self.projects.current.creative_settings=capture_creative_settings(self)
     def _save_project(self):
         try:
-            self._save_timeline(); self.projects.save(); self.statusBar().showMessage("Project saved",3000); self._refresh_recent()
+            self._save_timeline(); self._save_creative_settings(); self.projects.save(); self.statusBar().showMessage("Project saved",3000); self._refresh_recent()
         except Exception as exc: QMessageBox.warning(self,"Project not saved",str(exc))
     def _show_project(self,name):
         self.project_label.setText(f"Current project: {name}")
         if self.projects.current and hasattr(self.media_panel,"set_project"): self.media_panel.set_project(self.projects.current.id)
         if self.projects.current and hasattr(self.timeline_panel,"set_project"): self.timeline_panel.set_project(self.projects.current)
+        if self.projects.current:
+            from project.creative_settings import restore_creative_settings
+            restore_creative_settings(self,self.projects.current.creative_settings)
         self.statusBar().showMessage(f"Opened project: {name}",4000); self._refresh_recent()
     def _autosave(self):
-        try: self._save_timeline(); self.projects.autosave()
+        try: self._save_timeline(); self._save_creative_settings(); self.projects.autosave()
         except Exception: logger.exception("Autosave failed")
     def _settings(self):
         dialog=SettingsDialog(self.settings,self)
@@ -101,6 +108,6 @@ class MainWindow(QMainWindow):
             choice=QMessageBox.question(self,"Close project","Save the current project before closing?",QMessageBox.StandardButton.Save|QMessageBox.StandardButton.Discard|QMessageBox.StandardButton.Cancel)
             if choice==QMessageBox.StandardButton.Cancel: event.ignore(); return
             if choice==QMessageBox.StandardButton.Save:
-                try: self._save_timeline(); self.projects.save()
+                try: self._save_timeline(); self._save_creative_settings(); self.projects.save()
                 except Exception as exc: QMessageBox.critical(self,"Save failed",str(exc)); event.ignore(); return
         self.projects.close(); self.ai_panel.shutdown(); event.accept()
