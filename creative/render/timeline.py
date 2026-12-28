@@ -82,8 +82,11 @@ def render_timeline(
     if len(active_video_tracks) > 1:
         from creative.render.multilayer import render_multilayer_timeline
         return render_multilayer_timeline(
-            sequence, media_paths, destination, cancel=cancel, ffmpeg=ffmpeg,
-            video_codec=video_codec, crf=crf, preset=preset,
+            sequence, media_paths, destination,
+            effects_by_clip=effects_by_clip, titles=titles,
+            color_correction=color_correction, lut_path=lut_path,
+            cancel=cancel, ffmpeg=ffmpeg, video_codec=video_codec,
+            crf=crf, preset=preset,
         )
     if len(active_video_tracks) != 1:
         raise CreativeRenderError(
