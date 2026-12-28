@@ -106,3 +106,10 @@ Two-clip transitions support a hard cut, dissolve, wipe-left and wipe-right. Dis
 The transition renderer currently retains the first clip's audio stream only; audio crossfading/concatenation, timeline multi-clip render-graph composition, transition softness, GPU acceleration and preview/final-render parity remain follow-up work. The UI asks for the first clip duration because automatic media probing is not yet wired into this panel.
 
 Automated tests cover effect filter ordering, disabled effects, invalid/injected parameters, source preservation, output creation, and all four transition types plus invalid duration/overwrite cases.
+
+
+## Linear audio crossfade rendering
+
+The Audio Crossfade desktop tab now renders two selected audio files into a separate M4A output. The FFmpeg `acrossfade` filter uses the triangular (`tri`) fade curve for a linear crossfade, with a one-second default duration and a simple adjustable slider from 0.1 to 10 seconds. The rendering helper validates both source paths and settings, uses argument-list invocation (no shell), writes to a sibling temporary file, supports cancellation through the shared render helper, and atomically publishes the output. Source files are never overwritten. Both inputs must contain audio streams; this standalone tool does not yet read or modify timeline clips.
+
+Dedicated tests cover the default and custom durations, linear filter selection, invalid duration values, FFmpeg graph construction, source preservation, missing inputs and overwrite protection.

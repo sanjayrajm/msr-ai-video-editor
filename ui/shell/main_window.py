@@ -13,6 +13,7 @@ from ui.creative_studio.panel import CreativeStudioPanel
 from ui.creative_studio.subtitle_title_panel import SubtitleTitlePanel
 from ui.creative_studio.thumbnail_panel import ThumbnailCreatorPanel
 from ui.creative_studio.effects_transition_panel import EffectsTransitionsPanel
+from ui.creative_studio.audio_crossfade_panel import AudioCrossfadePanel
 logger=logging.getLogger(__name__)
 
 class MainWindow(QMainWindow):
@@ -35,6 +36,8 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.creative_panel,"Creative Studio")
         self.effects_transitions_panel=EffectsTransitionsPanel(self)
         self.tabs.addTab(self.effects_transitions_panel,"Effects & Transitions")
+        self.audio_crossfade_panel=AudioCrossfadePanel(self)
+        self.tabs.addTab(self.audio_crossfade_panel,"Audio Crossfade")
         self.subtitle_title_panel=SubtitleTitlePanel(self)
         self.tabs.addTab(self.subtitle_title_panel,"Subtitles & Titles")
         self.thumbnail_panel=ThumbnailCreatorPanel(self)
@@ -77,7 +80,7 @@ class MainWindow(QMainWindow):
     def _save_project(self):
         try:
             self._save_timeline(); self.projects.save(); self.statusBar().showMessage("Project saved",3000); self._refresh_recent()
-        except Exception as exc: QMessageBox.warning(self,"Save unavailable",str(exc))
+        except Exception as exc: QMessageBox.warning(self,"Project not saved",str(exc))
     def _show_project(self,name):
         self.project_label.setText(f"Current project: {name}")
         if self.projects.current and hasattr(self.media_panel,"set_project"): self.media_panel.set_project(self.projects.current.id)
