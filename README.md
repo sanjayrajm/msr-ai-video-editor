@@ -94,7 +94,7 @@ Model-specific inference adapters and the interactive AI review UI are extension
 - Color correction model for exposure, contrast, saturation, temperature and tint, with non-destructive FFmpeg video rendering; optional validated 3D `.cube` LUTs can be applied through FFmpeg `lut3d`.
 - Title/lower-third overlay models with frame-timed FFmpeg drawtext rendering and safe textfile-based overlays; thumbnail layout models and motion-graphics capability contracts.
 - Versioned JSON effect presets with path-safe IDs, atomic writes and round-trip loading.
-- UI panels, ASS support and subtitle/title video rendering are available; LUT/color/effects/transitions render integration and project persistence integration remain in progress.
+- UI panels, ASS support and subtitle/title video rendering are available. The timeline export pipeline now resolves media IDs to local paths, trims and normalizes clips to sequence frame rate/dimensions, inserts timeline gaps, applies explicit dissolve/wipe/crossfade transitions, mixes delayed audio-track clips, and supports per-clip effects plus sequence color correction, optional 3D LUT and frame-timed title overlays. The Timeline UI exposes non-destructive MP4 export. Version 1 supports one visible video track; multi-layer compositing and persistence of creative settings on timeline clips remain follow-up work.
 
 ## Architecture principles
 
@@ -126,4 +126,4 @@ Run tests with `pytest` and lint with `ruff check .`.
 
 ## Current status
 
-**Phase 01–04 foundations and Phase 05 creative engine foundations are committed; runtime verification is still required.** Phase 05 now includes color filter generation and persistent effect preset storage, with creator-facing panels and subtitle/title rendering integration now available; effects/transitions rendering, live color preview and project persistence are still in progress.
+**Phase 01–04 foundations and Phase 05 creative engine foundations are committed; runtime verification is still required.** Phase 05 includes standalone creative renderers and a timeline-to-FFmpeg export path. The export UI currently supports one visible video track with audio tracks; multi-layer video compositing, live color preview and persistence of clip-level creative settings remain follow-up work.
