@@ -1,7 +1,7 @@
 """First multitrack timeline UI with frame-based clip editing and undo/redo."""
 from __future__ import annotations
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QListWidget,QComboBox,QLabel,QSpinBox,QMessageBox,QInputDialog,QSplitter
+from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QListWidget,QComboBox,QLabel,QSpinBox,QMessageBox,QInputDialog,QSplitter,QFileDialog
 from timeline.model.entities import Sequence,Track,Clip,Marker
 from timeline.operations.editing import insert_clip,move_clip,trim_clip,split_clip,duplicate_clip,delete_clip,ripple_delete,slip_clip,roll_edit,snap_frame,snapping_points,group_clips,set_keyframe
 from timeline.commands.base import CallableCommand
@@ -26,7 +26,7 @@ class TimelinePanel(QWidget):
         split=QSplitter(Qt.Orientation.Vertical); self.track_list=QListWidget(); split.addWidget(self.track_list)
         self.clip_list=QListWidget(); self.clip_list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection); self.clip_list.currentRowChanged.connect(self._select_clip); split.addWidget(self.clip_list); root.addWidget(split,1)
         tools=QHBoxLayout()
-        for label,callback in [("Move to frame",self._move),("Trim out",self._trim),("Split",self._split),("Duplicate",self._duplicate),("Delete",self._delete),("Ripple delete",self._ripple_delete),("Slip",self._slip),("Roll boundary",self._roll),("Group selected",self._group),("Keyframe opacity",self._keyframe),("Lock track",self._lock_track),("Mute track",self._mute_track),("Toggle visibility",self._visibility),("Toggle solo",self._solo_track),("Undo",self._undo),("Redo",self._redo),("Add marker",self._marker),("Validate",self._validate),("Compile IR",self._compile)]:
+        for label,callback in [("Move to frame",self._move),("Trim out",self._trim),("Split",self._split),("Duplicate",self._duplicate),("Delete",self._delete),("Ripple delete",self._ripple_delete),("Slip",self._slip),("Roll boundary",self._roll),("Group selected",self._group),("Keyframe opacity",self._keyframe),("Lock track",self._lock_track),("Mute track",self._mute_track),("Toggle visibility",self._visibility),("Toggle solo",self._solo_track),("Undo",self._undo),("Redo",self._redo),("Add marker",self._marker),("Validate",self._validate),("Compile IR",self._compile),("Export MP4",self._export)]:
             b=QPushButton(label); b.clicked.connect(callback); tools.addWidget(b)
         root.addLayout(tools); self.status=QLabel("Create or open a project to begin."); root.addWidget(self.status)
     def set_project(self,project):
@@ -230,3 +230,25 @@ class TimelinePanel(QWidget):
 
     def save_to_project(self):
         if self.project and self.sequence: self.repository.save(self.project,self.sequence)
+
+
+    def _export(self):
+        if not self.project or not self.sequence:
+            QMessageBox.information(self, "Export", "Open a project and build a timeline first.")
+            return
+        destination, _ = QFileDialog.getSaveFileName(
+            self, "Export timeline", self.sequence.name + ".mp4", "MP4 video (*.mp4)"
+        )
+        if not destination:
+            return
+        if not destination.lower().endswith(".mp4"):
+            destination += ".mp4"
+        try:
+            from creative.render import render_timeline
+            assets = self.media_repository.list_for_project(self.project.id)
+            media_paths = {asset.id: asset.original_path for asset in assets}
+            result = render_timeline(self.sequence, media_paths, destination)
+            self.status.setText(f"Timeline export complete: {result}")
+            QMessageBox.information(self, "Export complete", f"Video saved to:\n{result}")
+        except Exception as exc:
+            QMessageBox.warning(self, "Timeline export failed", str(exc))
