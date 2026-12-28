@@ -169,7 +169,10 @@ def render_timeline(
             for clip in clips:
                 path = sources[clip.id]
                 input_index[clip.id] = len(input_index)
-                args.extend(["-i", str(path)])
+                if path.suffix.lower() in {".png", ".jpg", ".jpeg", ".webp", ".bmp", ".tif", ".tiff"}:
+                    args.extend(["-loop", "1", "-framerate", f"{fps:.8f}", "-i", str(path)])
+                else:
+                    args.extend(["-i", str(path)])
             audio_clips = []
             for track in sequence.tracks:
                 if track.kind != "audio" or track.muted:
@@ -235,7 +238,9 @@ def render_timeline(
                 output = f"joined{index}"
                 if transition and transition.kind != "cut":
                     duration = transition.duration / fps
-                    if duration > min(current_duration, next_duration):
+                    adjacent_left = next((clip for clip in clips if clip.id == left_id), None)
+                    adjacent_right = next((clip for clip in clips if clip.id == right_id), None)
+                    if adjacent_left is None or adjacent_right is None or duration > min(adjacent_left.duration, adjacent_right.duration) / fps:
                         raise CreativeRenderError("Transition duration exceeds an adjacent clip duration")
                     name = _TRANSITIONS[transition.kind]
                     offset = current_duration - duration
@@ -287,12 +292,12 @@ def render_timeline(
                 label = f"audio{audio_index}"
                 graph.append(
                     f"[{input_id}:a:0]atrim=start={start:.8f}:duration={duration:.8f},"
-                    f"asetpts=PTS-STARTPTS,adelay={delay_ms}|{delay_ms}[{label}]"
+                    f"asetpts=PTS-STARTPTS,adelay=delays={delay_ms}:all=1[{label}]"
                 )
                 audio_labels.append(f"[{label}]")
             if audio_labels:
                 graph.append(
-                    "".join(audio_labels) + f"amix=inputs={len(audio_labels)}:duration=longest:normalize=0[aout]"
+                    "".join(audio_labels) + f"amix=inputs={len(audio_labels)}:duration=longest:normalize=1[aout]"
                 )
 
             args.extend(["-filter_complex", ";".join(graph), "-map", f"[{final_video}]"])
