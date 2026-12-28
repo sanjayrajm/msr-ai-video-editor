@@ -184,6 +184,7 @@ def render_timeline(
 
             segment_labels: list[str] = []
             segment_durations: list[float] = []
+            segment_clip_ids: list[str | None] = []
             previous_end = 0
             for index, clip in enumerate(clips):
                 if clip.position < previous_end:
@@ -197,6 +198,7 @@ def render_timeline(
                     )
                     segment_labels.append(label)
                     segment_durations.append(gap)
+                    segment_clip_ids.append(None)
 
                 source_in = clip.source_in / fps
                 duration = clip.duration / fps
@@ -218,6 +220,7 @@ def render_timeline(
                 graph.append(chain + f"[{label}]")
                 segment_labels.append(label)
                 segment_durations.append(duration)
+                segment_clip_ids.append(clip.id)
                 previous_end = clip.end
 
             current = segment_labels[0]
@@ -225,9 +228,9 @@ def render_timeline(
             for index in range(1, len(segment_labels)):
                 next_label = segment_labels[index]
                 next_duration = segment_durations[index]
-                left_clip = clips[index - 1] if index - 1 < len(clips) else None
-                right_clip = clips[index] if index < len(clips) else None
-                transition = transitions.get((left_clip.id, right_clip.id)) if left_clip and right_clip else None
+                left_id = segment_clip_ids[index - 1]
+                right_id = segment_clip_ids[index]
+                transition = transitions.get((left_id, right_id)) if left_id and right_id else None
                 output = f"joined{index}"
                 if transition and transition.kind != "cut":
                     duration = transition.duration / fps
