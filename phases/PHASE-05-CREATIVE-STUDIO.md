@@ -95,3 +95,14 @@ Automated tests cover timed filter generation, textfile-based text handling, inv
 The Creative Studio color panel now has **Render color-graded video**. It renders the current exposure, contrast, saturation, temperature and tint settings into a separate MP4 output. If a valid 3D `.cube` LUT has been imported, the same render applies it after the color correction stage using FFmpeg's `lut3d` filter. The renderer validates the LUT before launching FFmpeg, uses an argument list (no shell), preserves the original media and atomically publishes the completed output. FFmpeg builds need the `lut3d` filter when a LUT is selected.
 
 Tests cover color filter generation, optional LUT application, invalid LUT rejection before process launch, source preservation and overwrite protection. This integration is a first final-render path: interactive preview parity, LUT intensity/blending, timeline effect-stack composition and project-linked color settings remain outstanding.
+
+
+## Effects and transitions rendering
+
+The new **Effects & Transitions** desktop tab can render an ordered effect stack or join two clips with a transition. Supported effects are grayscale, Gaussian blur, sharpen, vignette, brightness/contrast and saturation. Effect parameters are allow-listed and range-checked before they are compiled into FFmpeg filters; arbitrary filter expressions from project data are rejected.
+
+Two-clip transitions support a hard cut, dissolve, wipe-left and wipe-right. Dissolve and wipe durations are specified in frames and converted using the selected sequence FPS. The renderer uses FFmpeg's `concat` filter for cuts and `xfade` for dissolves/wipes. Both workflows write to a separate destination using the existing temporary-file/atomic-publish helper, and the source video files are not overwritten.
+
+The transition renderer currently retains the first clip's audio stream only; audio crossfading/concatenation, timeline multi-clip render-graph composition, transition softness, GPU acceleration and preview/final-render parity remain follow-up work. The UI asks for the first clip duration because automatic media probing is not yet wired into this panel.
+
+Automated tests cover effect filter ordering, disabled effects, invalid/injected parameters, source preservation, output creation, and all four transition types plus invalid duration/overwrite cases.
