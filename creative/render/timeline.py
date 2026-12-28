@@ -18,7 +18,6 @@ from creative.lut.cube import load_cube
 from creative.render.effects_transitions import build_effect_filter
 from creative.render.ffmpeg import CreativeRenderError, _run_atomic, _escape_filter_path
 from creative.titles.models import TitleOverlay
-from timeline.compiler.compiler import TimelineCompiler
 from timeline.model.entities import Sequence
 from timeline.validation.validator import TimelineValidator
 
@@ -81,6 +80,9 @@ def render_timeline(
             "Timeline export currently requires exactly one visible video track; "
             "multi-layer video compositing is not supported yet."
         )
+    all_clip_ids = [clip.id for track in sequence.tracks for clip in track.clips]
+    if len(all_clip_ids) != len(set(all_clip_ids)):
+        raise CreativeRenderError("Clip IDs must be unique across all timeline tracks")
     video_track = video_tracks[0]
     clips = sorted((c for c in video_track.clips if c.enabled), key=lambda c: (c.position, c.id))
     if not clips:
@@ -121,9 +123,12 @@ def render_timeline(
         (item.left_clip_id, item.right_clip_id): item
         for item in sequence.transitions
     }
-    for item in transitions.values():
+    adjacent_pairs = {(left.id, right.id) for left, right in zip(clips, clips[1:])}
+    for pair, item in transitions.items():
         if item.kind not in {"cut", *_TRANSITIONS.keys()}:
             raise CreativeRenderError(f"Unsupported timeline transition type: {item.kind}")
+        if pair not in adjacent_pairs:
+            raise CreativeRenderError("Timeline transitions must connect adjacent clips on the selected video track")
 
     selected_effects = effects_by_clip or {}
     for clip_id, stack in selected_effects.items():
