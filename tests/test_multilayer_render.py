@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from creative.render.multilayer import render_multilayer_timeline
+from creative.render.timeline import render_timeline
 from timeline.model.entities import Clip, Sequence, Track
 
 
@@ -79,3 +80,25 @@ def test_multilayer_render_composites_two_tracks_and_applies_clip_settings(tmp_p
     video = next(item for item in streams if item["codec_type"] == "video")
     assert (video["width"], video["height"]) == (320, 180)
     assert float(video["duration"]) == pytest.approx(1.5, abs=0.12)
+
+
+
+def test_export_ignores_empty_visible_video_tracks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    source = tmp_path / "source.mp4"
+    source.write_bytes(b"placeholder")
+    output = tmp_path / "single-track-export.mp4"
+
+    sequence = Sequence.create("Empty track regression", 30, 1, 320, 180)
+    populated = Track.create("V1", "video")
+    empty = Track.create("V2", "video")
+    populated.clips.append(Clip.create("media-1", 0, 0, 30, "Only clip"))
+    sequence.tracks.extend((populated, empty))
+
+    monkeypatch.setattr(
+        "creative.render.timeline._run_atomic",
+        lambda args, temporary, target, cancel, error: target,
+    )
+    result = render_timeline(
+        sequence, {"media-1": source}, output, ffmpeg="fake-ffmpeg"
+    )
+    assert result == output.resolve()
