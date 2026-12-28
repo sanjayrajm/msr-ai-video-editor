@@ -75,6 +75,16 @@ def render_timeline(
     solo_video = [t for t in video_tracks if t.solo]
     if solo_video:
         video_tracks = solo_video
+    active_video_tracks = [
+        track for track in video_tracks
+        if any(clip.enabled for clip in track.clips)
+    ]
+    if len(active_video_tracks) > 1:
+        from creative.render.multilayer import render_multilayer_timeline
+        return render_multilayer_timeline(
+            sequence, media_paths, destination, cancel=cancel, ffmpeg=ffmpeg,
+            video_codec=video_codec, crf=crf, preset=preset,
+        )
     if len(video_tracks) != 1:
         raise CreativeRenderError(
             "Timeline export currently requires exactly one visible video track; "

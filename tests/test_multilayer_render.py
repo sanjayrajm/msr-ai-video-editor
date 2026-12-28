@@ -1,0 +1,81 @@
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from creative.render.multilayer import render_multilayer_timeline
+from timeline.model.entities import Clip, Sequence, Track
+
+
+def _run(command: list[str]) -> None:
+    subprocess.run(command, check=True, capture_output=True, text=True)
+
+
+def _make_video(ffmpeg: str, path: Path, color: str) -> None:
+    _run([
+        ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
+        "-f", "lavfi", "-i", f"color=c={color}:s=320x180:r=30:d=1",
+        "-frames:v", "30", "-an", "-c:v", "libx264", "-preset", "ultrafast",
+        "-pix_fmt", "yuv420p", str(path),
+    ])
+
+
+def test_clip_creative_settings_round_trip_and_legacy_default() -> None:
+    sequence = Sequence.create("Settings persistence", 30, 1, 320, 180)
+    track = Track.create("V1", "video")
+    clip = Clip.create("media-1", 0, 0, 30, "Overlay")
+    clip.creative_settings = {"opacity": 0.45, "x": 12, "y": 24, "scale_x": 0.8, "scale_y": 0.8}
+    track.clips.append(clip)
+    sequence.tracks.append(track)
+
+    restored = Sequence.from_dict(sequence.to_dict())
+    assert restored.tracks[0].clips[0].creative_settings == clip.creative_settings
+
+    legacy = sequence.to_dict()
+    legacy["tracks"][0]["clips"][0].pop("creative_settings")
+    restored_legacy = Sequence.from_dict(legacy)
+    assert restored_legacy.tracks[0].clips[0].creative_settings == {}
+
+
+def test_multilayer_render_composites_two_tracks_and_applies_clip_settings(tmp_path: Path) -> None:
+    ffmpeg = shutil.which("ffmpeg")
+    ffprobe = shutil.which("ffprobe")
+    if not ffmpeg or not ffprobe:
+        pytest.skip("FFmpeg and FFprobe are required for the real-render integration test")
+
+    bottom = tmp_path / "bottom-red.mp4"
+    top = tmp_path / "top-blue.mp4"
+    output = tmp_path / "composite.mp4"
+    _make_video(ffmpeg, bottom, "red")
+    _make_video(ffmpeg, top, "blue")
+
+    sequence = Sequence.create("Multi-layer integration", 30, 1, 320, 180)
+    video_one = Track.create("V1", "video")
+    video_two = Track.create("V2", "video")
+    base_clip = Clip.create("red-media", 0, 0, 30, "Base red")
+    overlay_clip = Clip.create("blue-media", 15, 0, 30, "Blue overlay")
+    overlay_clip.creative_settings = {"opacity": 0.5, "x": 0, "y": 0, "scale_x": 1, "scale_y": 1}
+    video_one.clips.append(base_clip)
+    video_two.clips.append(overlay_clip)
+    sequence.tracks.extend((video_one, video_two))
+
+    result = render_multilayer_timeline(
+        sequence, {"red-media": bottom, "blue-media": top}, output,
+        ffmpeg=ffmpeg, preset="ultrafast", crf=28,
+    )
+    assert result == output.resolve()
+    assert output.is_file() and output.stat().st_size > 0
+
+    probe = subprocess.run(
+        [ffprobe, "-v", "error", "-show_entries", "stream=codec_type,width,height,duration",
+         "-of", "json", str(output)],
+        check=True, capture_output=True, text=True,
+    )
+    streams = json.loads(probe.stdout)["streams"]
+    video = next(item for item in streams if item["codec_type"] == "video")
+    assert (video["width"], video["height"]) == (320, 180)
+    assert float(video["duration"]) == pytest.approx(1.5, abs=0.12)
