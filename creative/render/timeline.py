@@ -1,0 +1,309 @@
+"""Timeline-to-FFmpeg export pipeline.
+
+Version 1 intentionally renders one visible video track plus any number of
+audio tracks. Unsupported overlapping video layers fail loudly rather than
+silently producing an incomplete export.
+"""
+from __future__ import annotations
+
+import math
+import os
+import tempfile
+from pathlib import Path
+from typing import Callable, Mapping
+
+from creative.color import ColorCorrection
+from creative.color import build_color_filter
+from creative.lut.cube import load_cube
+from creative.render.effects_transitions import build_effect_filter
+from creative.render.ffmpeg import CreativeRenderError, _run_atomic, _escape_filter_path
+from creative.titles.models import TitleOverlay
+from timeline.compiler.compiler import TimelineCompiler
+from timeline.model.entities import Sequence
+from timeline.validation.validator import TimelineValidator
+
+
+_TRANSITIONS = {
+    "dissolve": "fade",
+    "wipe_left": "wipeleft",
+    "wipe_right": "wiperight",
+}
+
+
+def _finite_positive(value: float, label: str) -> None:
+    if not math.isfinite(value) or value <= 0:
+        raise CreativeRenderError(f"{label} must be a finite positive number")
+
+
+def render_timeline(
+    sequence: Sequence,
+    media_paths: Mapping[str, str | Path],
+    destination: str | Path,
+    *,
+    effects_by_clip: Mapping[str, list] | None = None,
+    titles: list[TitleOverlay] | None = None,
+    color_correction: ColorCorrection | None = None,
+    lut_path: str | Path | None = None,
+    cancel: Callable[[], bool] | None = None,
+    ffmpeg: str | None = None,
+    video_codec: str = "libx264",
+    crf: int = 18,
+    preset: str = "medium",
+) -> Path:
+    """Render a sequence non-destructively into one MP4 file.
+
+    Clips are trimmed in source-frame space, normalized to the sequence
+    dimensions and frame rate, and assembled in timeline order. Explicit
+    sequence transitions are applied between their referenced adjacent clips.
+    Audio-track clips are trimmed, delayed to timeline position, then mixed.
+    """
+    if video_codec not in {"libx264", "libx265"}:
+        raise CreativeRenderError("Unsupported video codec")
+    if isinstance(crf, bool) or not isinstance(crf, int) or not 0 <= crf <= 51:
+        raise CreativeRenderError("CRF must be an integer between 0 and 51")
+    if preset not in {"ultrafast", "superfast", "veryfast", "faster", "fast",
+                      "medium", "slow", "slower", "veryslow"}:
+        raise CreativeRenderError("Unsupported encoding preset")
+    if not isinstance(sequence, Sequence):
+        raise CreativeRenderError("A valid Sequence is required")
+
+    issues = TimelineValidator().validate(sequence, set(media_paths))
+    if issues:
+        raise CreativeRenderError("Timeline validation failed: " + "; ".join(x.message for x in issues))
+
+    video_tracks = [t for t in sequence.tracks if t.kind == "video" and t.visible]
+    solo_video = [t for t in video_tracks if t.solo]
+    if solo_video:
+        video_tracks = solo_video
+    if len(video_tracks) != 1:
+        raise CreativeRenderError(
+            "Timeline export currently requires exactly one visible video track; "
+            "multi-layer video compositing is not supported yet."
+        )
+    video_track = video_tracks[0]
+    clips = sorted((c for c in video_track.clips if c.enabled), key=lambda c: (c.position, c.id))
+    if not clips:
+        raise CreativeRenderError("The selected video track has no enabled clips")
+    if not sequence.tracks:
+        raise CreativeRenderError("The timeline has no tracks")
+
+    fps = sequence.fps_num / sequence.fps_den
+    _finite_positive(fps, "Sequence frame rate")
+    width, height = sequence.width, sequence.height
+    if width <= 0 or height <= 0:
+        raise CreativeRenderError("Sequence dimensions must be positive")
+
+    target = Path(destination).expanduser().resolve()
+    sources: dict[str, Path] = {}
+    for clip in clips:
+        if clip.media_id not in media_paths:
+            raise CreativeRenderError(f"No media path supplied for clip {clip.name}")
+        path = Path(media_paths[clip.media_id]).expanduser().resolve()
+        if not path.is_file():
+            raise CreativeRenderError(f"Media file does not exist for clip {clip.name}: {path}")
+        sources[clip.id] = path
+    for track in sequence.tracks:
+        if track.kind == "audio" and not track.muted and (not any(t.solo for t in sequence.tracks) or track.solo):
+            for clip in track.clips:
+                if not clip.enabled:
+                    continue
+                if clip.media_id not in media_paths:
+                    raise CreativeRenderError(f"No media path supplied for audio clip {clip.name}")
+                path = Path(media_paths[clip.media_id]).expanduser().resolve()
+                if not path.is_file():
+                    raise CreativeRenderError(f"Audio file does not exist for clip {clip.name}: {path}")
+                sources[clip.id] = path
+    if target in set(sources.values()):
+        raise CreativeRenderError("Output must be different from every source media file")
+
+    transitions = {
+        (item.left_clip_id, item.right_clip_id): item
+        for item in sequence.transitions
+    }
+    for item in transitions.values():
+        if item.kind not in {"cut", *_TRANSITIONS.keys()}:
+            raise CreativeRenderError(f"Unsupported timeline transition type: {item.kind}")
+
+    selected_effects = effects_by_clip or {}
+    for clip_id, stack in selected_effects.items():
+        if clip_id not in {c.id for c in clips}:
+            raise CreativeRenderError(f"Effect stack references unknown video clip: {clip_id}")
+        build_effect_filter(stack)
+
+    if color_correction is not None and not isinstance(color_correction, ColorCorrection):
+        raise CreativeRenderError("color_correction must be a ColorCorrection instance")
+    lut_file = None
+    if lut_path is not None:
+        lut_file = Path(lut_path).expanduser().resolve()
+        if not lut_file.is_file():
+            raise CreativeRenderError(f"LUT file does not exist: {lut_file}")
+        try:
+            load_cube(lut_file)
+        except (OSError, ValueError) as exc:
+            raise CreativeRenderError(f"Invalid 3D LUT: {exc}") from exc
+
+    title_items = titles or []
+    if any(not isinstance(item, TitleOverlay) for item in title_items):
+        raise CreativeRenderError("All title entries must be TitleOverlay instances")
+    for item in title_items:
+        if item.end_frame > sequence.duration_frames:
+            raise CreativeRenderError("Title overlay extends beyond the sequence duration")
+
+    executable = ffmpeg
+    if not executable:
+        import shutil
+        executable = shutil.which("ffmpeg")
+    if not executable:
+        raise CreativeRenderError("FFmpeg was not found on PATH")
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    fd, temp_name = tempfile.mkstemp(prefix=f".{target.stem}-", suffix=target.suffix, dir=target.parent)
+    os.close(fd)
+    temporary = Path(temp_name)
+    try:
+        with tempfile.TemporaryDirectory(prefix="msr-timeline-render-") as folder:
+            graph: list[str] = []
+            args: list[str] = [str(executable), "-hide_banner", "-nostdin", "-y"]
+            input_index: dict[str, int] = {}
+            for clip in clips:
+                path = sources[clip.id]
+                input_index[clip.id] = len(input_index)
+                args.extend(["-i", str(path)])
+            audio_clips = []
+            for track in sequence.tracks:
+                if track.kind != "audio" or track.muted:
+                    continue
+                if any(t.solo for t in sequence.tracks) and not track.solo:
+                    continue
+                for clip in sorted(track.clips, key=lambda c: c.position):
+                    if clip.enabled:
+                        audio_clips.append((track, clip))
+            for _, clip in audio_clips:
+                input_index[clip.id] = len(input_index)
+                args.extend(["-i", str(sources[clip.id])])
+
+            segment_labels: list[str] = []
+            segment_durations: list[float] = []
+            previous_end = 0
+            for index, clip in enumerate(clips):
+                if clip.position < previous_end:
+                    raise CreativeRenderError("Overlapping clips on the selected video track cannot be exported")
+                if clip.position > previous_end:
+                    gap = (clip.position - previous_end) / fps
+                    label = f"gap{index}"
+                    graph.append(
+                        f"color=c=black:s={width}x{height}:r={fps:.8f}:d={gap:.8f},"
+                        f"format=yuv420p[{label}]"
+                    )
+                    segment_labels.append(label)
+                    segment_durations.append(gap)
+
+                source_in = clip.source_in / fps
+                duration = clip.duration / fps
+                input_id = input_index[clip.id]
+                chain = (
+                    f"[{input_id}:v:0]trim=start={source_in:.8f}:duration={duration:.8f},"
+                    f"setpts=PTS-STARTPTS,fps={fps:.8f},"
+                    f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
+                    f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p"
+                )
+                effect_chain = build_effect_filter(selected_effects.get(clip.id, []))
+                if effect_chain:
+                    chain += "," + effect_chain
+                if color_correction is not None:
+                    chain += "," + build_color_filter(color_correction)
+                if lut_file is not None:
+                    chain += ",lut3d=file=" + _escape_filter_path(lut_file)
+                label = f"clip{index}"
+                graph.append(chain + f"[{label}]")
+                segment_labels.append(label)
+                segment_durations.append(duration)
+                previous_end = clip.end
+
+            current = segment_labels[0]
+            current_duration = segment_durations[0]
+            for index in range(1, len(segment_labels)):
+                next_label = segment_labels[index]
+                next_duration = segment_durations[index]
+                left_clip = clips[index - 1] if index - 1 < len(clips) else None
+                right_clip = clips[index] if index < len(clips) else None
+                transition = transitions.get((left_clip.id, right_clip.id)) if left_clip and right_clip else None
+                output = f"joined{index}"
+                if transition and transition.kind != "cut":
+                    duration = transition.duration / fps
+                    if duration > min(current_duration, next_duration):
+                        raise CreativeRenderError("Transition duration exceeds an adjacent clip duration")
+                    name = _TRANSITIONS[transition.kind]
+                    offset = current_duration - duration
+                    graph.append(
+                        f"[{current}][{next_label}]xfade=transition={name}:"
+                        f"duration={duration:.8f}:offset={offset:.8f}[{output}]"
+                    )
+                    current_duration += next_duration - duration
+                else:
+                    graph.append(
+                        f"[{current}][{next_label}]concat=n=2:v=1:a=0[{output}]"
+                    )
+                    current_duration += next_duration
+                current = output
+
+            final_video = current
+            if title_items:
+                title_filters = []
+                for index, title in enumerate(title_items):
+                    text_path = Path(folder) / f"title-{index}.txt"
+                    text_path.write_text(title.text, encoding="utf-8")
+                    template = title.template
+                    font_size = template.font_size if template else 64
+                    color = template.color[:7] if template else "#FFFFFF"
+                    alignment = template.alignment if template else "center"
+                    x = {
+                        "left": f"w*{title.x:.8f}",
+                        "center": f"w*{title.x:.8f}-text_w/2",
+                        "right": f"w*{title.x:.8f}-text_w",
+                    }[alignment]
+                    y = f"h*{title.y:.8f}-text_h/2"
+                    start = title.start_frame / fps
+                    end = title.end_frame / fps
+                    enable = f"between(t\\,{start:.8f}\\,{end:.8f})"
+                    title_filters.append(
+                        "drawtext=textfile=" + _escape_filter_path(text_path)
+                        + f":fontcolor={color}:fontsize={font_size}:x={x}:y={y}:"
+                        + f"enable='{enable}'"
+                    )
+                graph.append(f"[{final_video}]" + ",".join(title_filters) + "[titled]")
+                final_video = "titled"
+
+            audio_labels = []
+            for audio_index, (track, clip) in enumerate(audio_clips):
+                input_id = input_index[clip.id]
+                start = clip.source_in / fps
+                duration = clip.duration / fps
+                delay_ms = round(clip.position / fps * 1000)
+                label = f"audio{audio_index}"
+                graph.append(
+                    f"[{input_id}:a:0]atrim=start={start:.8f}:duration={duration:.8f},"
+                    f"asetpts=PTS-STARTPTS,adelay={delay_ms}|{delay_ms}[{label}]"
+                )
+                audio_labels.append(f"[{label}]")
+            if audio_labels:
+                graph.append(
+                    "".join(audio_labels) + f"amix=inputs={len(audio_labels)}:duration=longest:normalize=0[aout]"
+                )
+
+            args.extend(["-filter_complex", ";".join(graph), "-map", f"[{final_video}]"])
+            if audio_labels:
+                args.extend(["-map", "[aout]"])
+            else:
+                args.extend(["-an"])
+            args.extend([
+                "-c:v", video_codec, "-preset", preset, "-crf", str(crf),
+                "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(temporary)
+            ])
+            return _run_atomic(
+                args, temporary, target, cancel,
+                "FFmpeg timeline render failed. Check source codecs, audio streams, filters and transition compatibility."
+            )
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
