@@ -81,6 +81,23 @@ def test_multilayer_render_composites_two_tracks_and_applies_clip_settings(tmp_p
     assert (video["width"], video["height"]) == (320, 180)
     assert float(video["duration"]) == pytest.approx(1.5, abs=0.12)
 
+    def sample_rgb(timestamp: str) -> tuple[int, int, int]:
+        sampled = subprocess.run(
+            [
+                ffmpeg, "-hide_banner", "-loglevel", "error", "-ss", timestamp,
+                "-i", str(output), "-vf", "crop=1:1:160:90,format=rgb24",
+                "-frames:v", "1", "-f", "rawvideo", "-",
+            ],
+            check=True, capture_output=True,
+        )
+        return tuple(sampled.stdout[:3])
+
+    before_overlay = sample_rgb("0.2")
+    blended_overlay = sample_rgb("0.8")
+    assert before_overlay[0] > 170 and before_overlay[2] < 70
+    assert blended_overlay[0] > 70 and blended_overlay[2] > 70
+    assert blended_overlay[1] < 70
+
 
 
 def test_export_ignores_empty_visible_video_tracks(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
