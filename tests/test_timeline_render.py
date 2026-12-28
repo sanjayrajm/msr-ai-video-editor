@@ -57,23 +57,27 @@ def test_timeline_render_trims_concatenates_mixes_and_preserves_sources(tmp_path
 
 def test_timeline_render_applies_transition_effect_color_lut_and_titles(tmp_path):
     sequence, paths, one, two, *_ = make_sequence(tmp_path)
+    two.position = one.end
     sequence.transitions.append(Transition("tr1", one.id, two.id, 15, "dissolve"))
     effect = __import__("creative.effects.models", fromlist=["EffectInstance"]).EffectInstance(
         "fx1", "grayscale", {}
     )
     title = TitleOverlay("Main title", 0, 30, template=TitleTemplate("t1", "Title"))
+    lut = tmp_path / "identity.cube"
+    lut.write_text("LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n", encoding="utf-8")
     captured = {}
     with patch("creative.render.ffmpeg.subprocess.Popen", fake_process(captured)):
         render_timeline(
             sequence, paths, tmp_path / "styled.mp4",
             effects_by_clip={one.id: [effect]}, titles=[title],
-            color_correction=ColorCorrection(exposure=0.5), ffmpeg="ffmpeg"
+            color_correction=ColorCorrection(exposure=0.5), lut_path=lut, ffmpeg="ffmpeg"
         )
     graph = captured["graph"]
     assert "hue=s=0" in graph
     assert "xfade=transition=fade" in graph
     assert "drawtext=textfile=" in graph
     assert "eq=brightness=" in graph
+    assert "lut3d=file=" in graph
 
 
 def test_timeline_render_rejects_missing_media_and_multiple_video_tracks(tmp_path):
