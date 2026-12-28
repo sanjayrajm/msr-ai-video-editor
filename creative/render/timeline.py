@@ -85,15 +85,14 @@ def render_timeline(
             sequence, media_paths, destination, cancel=cancel, ffmpeg=ffmpeg,
             video_codec=video_codec, crf=crf, preset=preset,
         )
-    if len(video_tracks) != 1:
+    if len(active_video_tracks) != 1:
         raise CreativeRenderError(
-            "Timeline export currently requires exactly one visible video track; "
-            "multi-layer video compositing is not supported yet."
+            "Timeline export requires at least one enabled clip on a visible video track."
         )
     all_clip_ids = [clip.id for track in sequence.tracks for clip in track.clips]
     if len(all_clip_ids) != len(set(all_clip_ids)):
         raise CreativeRenderError("Clip IDs must be unique across all timeline tracks")
-    video_track = video_tracks[0]
+    video_track = active_video_tracks[0]
     clips = sorted((c for c in video_track.clips if c.enabled), key=lambda c: (c.position, c.id))
     if not clips:
         raise CreativeRenderError("The selected video track has no enabled clips")
