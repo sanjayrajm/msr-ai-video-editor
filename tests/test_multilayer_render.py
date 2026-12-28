@@ -131,7 +131,7 @@ def test_multilayer_dispatch_preserves_effects_color_lut_and_titles(tmp_path: Pa
     first.write_bytes(b"source")
     second.write_bytes(b"source")
     lut = tmp_path / "identity.cube"
-    lut.write_text("LUT_3D_SIZE 2\\n0 0 0\\n1 0 0\\n0 1 0\\n1 1 0\\n0 0 1\\n1 0 1\\n0 1 1\\n1 1 1\\n", encoding="utf-8")
+    lut.write_text("LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n", encoding="utf-8")
 
     sequence = Sequence.create("Styled multilayer", 30, 1, 320, 180)
     bottom = Track.create("V1", "video")
