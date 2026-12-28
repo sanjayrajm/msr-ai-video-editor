@@ -19,6 +19,7 @@ class ThumbnailCreatorPanel(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.background = QImage()
+        self.background_path: str | None = None
         self.text_color = QColor("#FFFFFF")
         self.stroke_color = QColor("#000000")
         self.root = QVBoxLayout(self)
@@ -73,6 +74,7 @@ class ThumbnailCreatorPanel(QWidget):
             QMessageBox.warning(self, "Image unavailable", "Could not read the selected image.")
             return
         self.background = image
+        self.background_path = path
         self.status.setText(f"Background: {Path(path).name} · source {image.width()}×{image.height()}")
         self.refresh_preview()
 
