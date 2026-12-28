@@ -129,6 +129,10 @@ def render_timeline(
             raise CreativeRenderError(f"Unsupported timeline transition type: {item.kind}")
         if pair not in adjacent_pairs:
             raise CreativeRenderError("Timeline transitions must connect adjacent clips on the selected video track")
+        left_clip = next(clip for clip in clips if clip.id == pair[0])
+        right_clip = next(clip for clip in clips if clip.id == pair[1])
+        if left_clip.end != right_clip.position:
+            raise CreativeRenderError("A transition requires clips to be contiguous on the timeline")
 
     selected_effects = effects_by_clip or {}
     for clip_id, stack in selected_effects.items():
