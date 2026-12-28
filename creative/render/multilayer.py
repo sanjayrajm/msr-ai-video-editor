@@ -8,7 +8,11 @@ import tempfile
 from pathlib import Path
 from typing import Callable, Mapping
 
-from creative.render.ffmpeg import CreativeRenderError, _run_atomic
+from creative.color import ColorCorrection, build_color_filter
+from creative.lut.cube import load_cube
+from creative.render.effects_transitions import build_effect_filter
+from creative.render.ffmpeg import CreativeRenderError, _run_atomic, _escape_filter_path
+from creative.titles.models import TitleOverlay
 from timeline.model.entities import Sequence
 from timeline.validation.validator import TimelineValidator
 
@@ -18,6 +22,10 @@ def render_multilayer_timeline(
     media_paths: Mapping[str, str | Path],
     destination: str | Path,
     *,
+    effects_by_clip: Mapping[str, list] | None = None,
+    titles: list[TitleOverlay] | None = None,
+    color_correction: ColorCorrection | None = None,
+    lut_path: str | Path | None = None,
     cancel: Callable[[], bool] | None = None,
     ffmpeg: str | None = None,
     video_codec: str = "libx264",
@@ -157,6 +165,13 @@ def render_multilayer_timeline(
                     f"[{input_index[clip.id]}:v:0]trim=start={source_start:.8f}:duration={clip_duration:.8f},"
                     f"setpts=PTS-STARTPTS,fps={fps:.8f},scale={width}:{height}:flags=lanczos,format=rgba"
                 )
+                effect_chain = build_effect_filter((effects_by_clip or {}).get(clip.id, []))
+                if effect_chain:
+                    chain += "," + effect_chain
+                if color_correction is not None:
+                    chain += "," + build_color_filter(color_correction)
+                if lut_file is not None:
+                    chain += ",lut3d=file=" + _escape_filter_path(lut_file)
                 if opacity < 1:
                     chain += f",colorchannelmixer=aa={opacity:.6f}"
                 if clip.id in incoming:
