@@ -6,11 +6,15 @@ from .ffmpeg import (
     render_with_subtitles,
     render_with_titles,
 )
+from .effects_transitions import build_effect_filter, render_transition, render_with_effects
 
 __all__ = [
     "CreativeRenderError",
+    "build_effect_filter",
     "render_audio",
+    "render_transition",
     "render_with_color_grade",
+    "render_with_effects",
     "render_with_subtitles",
     "render_with_titles",
 ]
