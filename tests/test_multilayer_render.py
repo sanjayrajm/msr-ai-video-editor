@@ -4,6 +4,11 @@ import json
 import shutil
 import subprocess
 from pathlib import Path
+from unittest.mock import patch
+
+from creative.color import ColorCorrection
+from creative.effects.models import EffectInstance
+from creative.titles.models import TitleOverlay, TitleTemplate
 
 import pytest
 
@@ -119,3 +124,46 @@ def test_export_ignores_empty_visible_video_tracks(tmp_path: Path, monkeypatch: 
         sequence, {"media-1": source}, output, ffmpeg="fake-ffmpeg"
     )
     assert result == output.resolve()
+
+def test_multilayer_dispatch_preserves_effects_color_lut_and_titles(tmp_path: Path) -> None:
+    first = tmp_path / "first.mp4"
+    second = tmp_path / "second.mp4"
+    first.write_bytes(b"source")
+    second.write_bytes(b"source")
+    lut = tmp_path / "identity.cube"
+    lut.write_text("LUT_3D_SIZE 2\\n0 0 0\\n1 0 0\\n0 1 0\\n1 1 0\\n0 0 1\\n1 0 1\\n0 1 1\\n1 1 1\\n", encoding="utf-8")
+
+    sequence = Sequence.create("Styled multilayer", 30, 1, 320, 180)
+    bottom = Track.create("V1", "video")
+    top = Track.create("V2", "video")
+    base_clip = Clip.create("first", 0, 0, 30, "Base")
+    overlay_clip = Clip.create("second", 0, 0, 30, "Overlay")
+    bottom.clips.append(base_clip)
+    top.clips.append(overlay_clip)
+    sequence.tracks.extend((bottom, top))
+    effect = EffectInstance("fx1", "grayscale", {})
+    title = TitleOverlay("Layered title", 0, 30, template=TitleTemplate("t1", "Title"))
+    captured: dict[str, str] = {}
+
+    class Process:
+        returncode = 0
+        def __init__(self, args, **kwargs):
+            captured["graph"] = args[args.index("-filter_complex") + 1]
+            Path(args[-1]).write_bytes(b"rendered")
+        def poll(self):
+            return 0
+
+    with patch("creative.render.ffmpeg.subprocess.Popen", Process):
+        result = render_timeline(
+            sequence, {"first": first, "second": second}, tmp_path / "styled-multilayer.mp4",
+            effects_by_clip={overlay_clip.id: [effect]},
+            color_correction=ColorCorrection(exposure=0.5),
+            lut_path=lut, titles=[title], ffmpeg="fake-ffmpeg",
+        )
+
+    assert result == (tmp_path / "styled-multilayer.mp4").resolve()
+    graph = captured["graph"]
+    assert "hue=s=0" in graph
+    assert "eq=brightness=" in graph
+    assert "lut3d=file=" in graph
+    assert "drawtext=textfile=" in graph
