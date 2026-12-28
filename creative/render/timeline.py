@@ -27,6 +27,7 @@ _TRANSITIONS = {
     "dissolve": "fade",
     "wipe_left": "wipeleft",
     "wipe_right": "wiperight",
+    "crossfade": "fade",
 }
 
 
