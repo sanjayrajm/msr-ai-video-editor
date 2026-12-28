@@ -61,6 +61,29 @@ def render_multilayer_timeline(
     ]
     if not video_clips:
         raise CreativeRenderError("The timeline has no enabled clips on a visible video track")
+    selected_effects = effects_by_clip or {}
+    visible_clip_ids = {clip.id for _, clip in video_clips}
+    for clip_id, stack in selected_effects.items():
+        if clip_id not in visible_clip_ids:
+            raise CreativeRenderError(f"Effect stack references unknown video clip: {clip_id}")
+        build_effect_filter(stack)
+    if color_correction is not None and not isinstance(color_correction, ColorCorrection):
+        raise CreativeRenderError("color_correction must be a ColorCorrection instance")
+    lut_file = None
+    if lut_path is not None:
+        lut_file = Path(lut_path).expanduser().resolve()
+        if not lut_file.is_file():
+            raise CreativeRenderError(f"LUT file does not exist: {lut_file}")
+        try:
+            load_cube(lut_file)
+        except (OSError, ValueError) as exc:
+            raise CreativeRenderError(f"Invalid 3D LUT: {exc}") from exc
+    title_items = titles or []
+    if any(not isinstance(item, TitleOverlay) for item in title_items):
+        raise CreativeRenderError("All title entries must be TitleOverlay instances")
+    for item in title_items:
+        if item.end_frame > sequence.duration_frames:
+            raise CreativeRenderError("Title overlay extends beyond the sequence duration")
     clip_ids = [clip.id for track in sequence.tracks for clip in track.clips]
     if len(clip_ids) != len(set(clip_ids)):
         raise CreativeRenderError("Clip IDs must be unique across all timeline tracks")
@@ -187,6 +210,32 @@ def render_multilayer_timeline(
                     f"[{current}][{label}]overlay=x={x}:y={y}:eof_action=pass:shortest=0:format=auto[{output}]"
                 )
                 current = output
+
+            if title_items:
+                title_filters = []
+                for index, title in enumerate(title_items):
+                    text_path = Path(folder) / f"title-{index}.txt"
+                    text_path.write_text(title.text, encoding="utf-8")
+                    template = title.template
+                    font_size = template.font_size if template else 64
+                    color = template.color[:7] if template else "#FFFFFF"
+                    alignment = template.alignment if template else "center"
+                    x = {
+                        "left": f"w*{title.x:.8f}",
+                        "center": f"w*{title.x:.8f}-text_w/2",
+                        "right": f"w*{title.x:.8f}-text_w",
+                    }[alignment]
+                    y = f"h*{title.y:.8f}-text_h/2"
+                    start = title.start_frame / fps
+                    end = title.end_frame / fps
+                    enable = f"between(t\\,{start:.8f}\\,{end:.8f})"
+                    title_filters.append(
+                        "drawtext=textfile=" + _escape_filter_path(text_path)
+                        + f":fontcolor={color}:fontsize={font_size}:x={x}:y={y}:"
+                        + f"enable='{enable}'"
+                    )
+                graph.append(f"[{current}]" + ",".join(title_filters) + "[titled]")
+                current = "titled"
 
             audio_labels = []
             for index, (track, clip) in enumerate(audio_clips):
