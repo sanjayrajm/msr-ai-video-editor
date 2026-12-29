@@ -41,10 +41,14 @@ def build_mix_filter_graph(tracks: list[AudioTrack], settings: MixSettings,
         args.extend(["-i",str(path)])
         label=f"a{index}"
         delay_ms=round(track.start_frame*1000*frame_rate_den/frame_rate_num)
+        duration_filter = ""
+        if track.duration_frames is not None:
+            duration_seconds = track.duration_frames * frame_rate_den / frame_rate_num
+            duration_filter = f"atrim=duration={duration_seconds:.9f},asetpts=PTS-STARTPTS,"
         filters.append(
             f"[{index}:a]aresample={settings.sample_rate},"
             f"aformat=sample_fmts=fltp:channel_layouts={'stereo' if settings.channels==2 else 'mono'},"
-            f"adelay={delay_ms}:all=1,volume={track.gain_db:.3f}dB[{label}]"
+            f"{duration_filter}adelay={delay_ms}:all=1,volume={track.gain_db:.3f}dB[{label}]"
         )
         labels.append(f"[{label}]")
     filters.append(
