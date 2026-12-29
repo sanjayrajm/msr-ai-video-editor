@@ -18,7 +18,7 @@ from creative.lut.cube import load_cube
 from creative.render.effects_transitions import build_effect_filter
 from creative.render.ffmpeg import CreativeRenderError, _run_atomic, _escape_filter_path
 from creative.titles.models import TitleOverlay
-from timeline.model.entities import Sequence
+from timeline.model.entities import Clip, Sequence, Track
 from timeline.validation.validator import TimelineValidator
 
 
