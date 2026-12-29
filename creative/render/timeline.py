@@ -75,15 +75,27 @@ def render_timeline(
     solo_video = [t for t in video_tracks if t.solo]
     if solo_video:
         video_tracks = solo_video
-    if len(video_tracks) != 1:
+    active_video_tracks = [
+        track for track in video_tracks
+        if any(clip.enabled for clip in track.clips)
+    ]
+    if len(active_video_tracks) > 1:
+        from creative.render.multilayer import render_multilayer_timeline
+        return render_multilayer_timeline(
+            sequence, media_paths, destination,
+            effects_by_clip=effects_by_clip, titles=titles,
+            color_correction=color_correction, lut_path=lut_path,
+            cancel=cancel, ffmpeg=ffmpeg, video_codec=video_codec,
+            crf=crf, preset=preset,
+        )
+    if len(active_video_tracks) != 1:
         raise CreativeRenderError(
-            "Timeline export currently requires exactly one visible video track; "
-            "multi-layer video compositing is not supported yet."
+            "Timeline export requires at least one enabled clip on a visible video track."
         )
     all_clip_ids = [clip.id for track in sequence.tracks for clip in track.clips]
     if len(all_clip_ids) != len(set(all_clip_ids)):
         raise CreativeRenderError("Clip IDs must be unique across all timeline tracks")
-    video_track = video_tracks[0]
+    video_track = active_video_tracks[0]
     clips = sorted((c for c in video_track.clips if c.enabled), key=lambda c: (c.position, c.id))
     if not clips:
         raise CreativeRenderError("The selected video track has no enabled clips")

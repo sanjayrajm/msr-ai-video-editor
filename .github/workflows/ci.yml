@@ -1,7 +1,7 @@
 name: Python CI
 on:
   push:
-    branches: [main]
+    branches: [main, feature/multilayer-compositing-settings]
   pull_request:
     branches: [main, feature/timeline-render-pipeline]
 jobs:

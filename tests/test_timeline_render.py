@@ -80,13 +80,21 @@ def test_timeline_render_applies_transition_effect_color_lut_and_titles(tmp_path
     assert "lut3d=file=" in graph
 
 
-def test_timeline_render_rejects_missing_media_and_multiple_video_tracks(tmp_path):
+def test_timeline_render_rejects_missing_media_and_ignores_empty_video_track(tmp_path):
     sequence, paths, *_ = make_sequence(tmp_path)
     with pytest.raises(CreativeRenderError, match="validation failed"):
         render_timeline(sequence, {"m1": paths["m1"]}, tmp_path / "bad.mp4", ffmpeg="ffmpeg")
+
+    # An empty visible track must not force multilayer rendering or require a
+    # system FFmpeg binary when the only populated video track is renderable.
     sequence.tracks.append(Track.create("V2", "video"))
-    with pytest.raises(CreativeRenderError, match="exactly one visible video track"):
-        render_timeline(sequence, paths, tmp_path / "bad2.mp4", ffmpeg="ffmpeg")
+    captured = {}
+    with patch("creative.render.ffmpeg.subprocess.Popen", fake_process(captured)):
+        result = render_timeline(sequence, paths, tmp_path / "single-active-track.mp4", ffmpeg="ffmpeg")
+
+    assert result == (tmp_path / "single-active-track.mp4").resolve()
+    assert (tmp_path / "single-active-track.mp4").read_bytes() == b"rendered"
+    assert "concat=n=2:v=1:a=0" in captured["graph"]
 
 
 def test_timeline_render_rejects_output_overwriting_source(tmp_path):

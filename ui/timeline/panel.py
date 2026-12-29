@@ -26,7 +26,7 @@ class TimelinePanel(QWidget):
         split=QSplitter(Qt.Orientation.Vertical); self.track_list=QListWidget(); split.addWidget(self.track_list)
         self.clip_list=QListWidget(); self.clip_list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection); self.clip_list.currentRowChanged.connect(self._select_clip); split.addWidget(self.clip_list); root.addWidget(split,1)
         tools=QHBoxLayout()
-        for label,callback in [("Move to frame",self._move),("Trim out",self._trim),("Split",self._split),("Duplicate",self._duplicate),("Delete",self._delete),("Ripple delete",self._ripple_delete),("Slip",self._slip),("Roll boundary",self._roll),("Group selected",self._group),("Keyframe opacity",self._keyframe),("Lock track",self._lock_track),("Mute track",self._mute_track),("Toggle visibility",self._visibility),("Toggle solo",self._solo_track),("Undo",self._undo),("Redo",self._redo),("Add marker",self._marker),("Validate",self._validate),("Compile IR",self._compile),("Export MP4",self._export)]:
+        for label,callback in [("Move to frame",self._move),("Trim out",self._trim),("Split",self._split),("Duplicate",self._duplicate),("Delete",self._delete),("Ripple delete",self._ripple_delete),("Slip",self._slip),("Roll boundary",self._roll),("Group selected",self._group),("Keyframe opacity",self._keyframe),("Lock track",self._lock_track),("Mute track",self._mute_track),("Toggle visibility",self._visibility),("Toggle solo",self._solo_track),("Undo",self._undo),("Redo",self._redo),("Add marker",self._marker),("Validate",self._validate),("Compile IR",self._compile),("Clip opacity",self._set_clip_opacity),("Clip transform",self._set_clip_transform),("Track up",lambda:self._move_track(-1)),("Track down",lambda:self._move_track(1)),("Export MP4",self._export)]:
             b=QPushButton(label); b.clicked.connect(callback); tools.addWidget(b)
         root.addLayout(tools); self.status=QLabel("Create or open a project to begin."); root.addWidget(self.status)
     def set_project(self,project):
@@ -186,6 +186,46 @@ class TimelinePanel(QWidget):
         value,ok=QInputDialog.getDouble(self,"Opacity keyframe","Opacity (0–1):",1.0,0.0,1.0,2)
         if ok:
             set_keyframe(clip,"opacity",max(0,self.position.value()-clip.position),value); self.refresh()
+
+    def _persist_clip_settings(self,clip):
+        if self.project and self.sequence:
+            self.repository.save(self.project,self.sequence)
+            self.status.setText(f"Saved creative settings for {clip.name}.")
+
+    def _set_clip_opacity(self):
+        clip=self._selected_clip()
+        if not clip: return
+        current=float(clip.creative_settings.get("opacity",1.0))
+        value,ok=QInputDialog.getDouble(self,"Clip opacity","Opacity (0–1):",current,0.0,1.0,2)
+        if ok:
+            clip.creative_settings["opacity"]=value
+            self._persist_clip_settings(clip)
+
+    def _set_clip_transform(self):
+        clip=self._selected_clip()
+        if not clip: return
+        settings=clip.creative_settings
+        x,ok=QInputDialog.getInt(self,"Clip transform","Horizontal offset (pixels):",int(settings.get("x",0)),-100000,100000)
+        if not ok: return
+        y,ok=QInputDialog.getInt(self,"Clip transform","Vertical offset (pixels):",int(settings.get("y",0)),-100000,100000)
+        if not ok: return
+        sx,ok=QInputDialog.getDouble(self,"Clip transform","Horizontal scale:",float(settings.get("scale_x",1.0)),0.05,8.0,2)
+        if not ok: return
+        sy,ok=QInputDialog.getDouble(self,"Clip transform","Vertical scale:",float(settings.get("scale_y",1.0)),0.05,8.0,2)
+        if ok:
+            settings.update({"x":x,"y":y,"scale_x":sx,"scale_y":sy})
+            self._persist_clip_settings(clip)
+
+    def _move_track(self,direction):
+        track=self._current_track()
+        if not track or not self.sequence: return
+        index=self.sequence.tracks.index(track)
+        target=index+direction
+        if not 0<=target<len(self.sequence.tracks): return
+        self.sequence.tracks[index],self.sequence.tracks[target]=self.sequence.tracks[target],self.sequence.tracks[index]
+        self.repository.save(self.project,self.sequence)
+        self.refresh()
+        self.status.setText(f"{track.name} compositing order updated.")
     def _undo(self):
         if self.service: self.service.undo()
     def _redo(self):

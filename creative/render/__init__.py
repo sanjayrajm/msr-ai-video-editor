@@ -9,6 +9,7 @@ from .ffmpeg import (
 )
 from .effects_transitions import build_effect_filter, render_transition, render_with_effects
 from .timeline import render_timeline
+from .multilayer import render_multilayer_timeline
 
 __all__ = [
     "CreativeRenderError",
@@ -21,4 +22,5 @@ __all__ = [
     "render_with_subtitles",
     "render_with_titles",
     "render_timeline",
+    "render_multilayer_timeline",
 ]
