@@ -4,7 +4,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QListWidget,QComboBox,QLabel,QSpinBox,QMessageBox,QInputDialog,QSplitter,QFileDialog
 from timeline.model.entities import Sequence,Track,Clip,Marker
 from timeline.operations.editing import insert_clip,move_clip,trim_clip,split_clip,duplicate_clip,delete_clip,ripple_delete,slip_clip,roll_edit,snap_frame,snapping_points,group_clips,set_keyframe
-from timeline.commands.base import CallableCommand
+from timeline.commands.base import CallableCommand, SnapshotCommand
 from timeline.service import TimelineService
 from timeline.serialization.repository import TimelineRepository
 from timeline.compiler.compiler import TimelineCompiler
@@ -24,6 +24,7 @@ class TimelinePanel(QWidget):
         root.addLayout(top)
         self.canvas=TimelineCanvas(); self.canvas.clipActivated.connect(self._canvas_select); self.canvas.clipMoved.connect(self._canvas_move); root.addWidget(self.canvas,2)
         split=QSplitter(Qt.Orientation.Vertical); self.track_list=QListWidget(); split.addWidget(self.track_list)
+        self.track_list.currentRowChanged.connect(self._select_track)
         self.clip_list=QListWidget(); self.clip_list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection); self.clip_list.currentRowChanged.connect(self._select_clip); split.addWidget(self.clip_list); root.addWidget(split,1)
         tools=QHBoxLayout()
         for label,callback in [("Move to frame",self._move),("Trim out",self._trim),("Split",self._split),("Duplicate",self._duplicate),("Delete",self._delete),("Ripple delete",self._ripple_delete),("Slip",self._slip),("Roll boundary",self._roll),("Group selected",self._group),("Keyframe opacity",self._keyframe),("Lock track",self._lock_track),("Mute track",self._mute_track),("Toggle visibility",self._visibility),("Toggle solo",self._solo_track),("Undo",self._undo),("Redo",self._redo),("Add marker",self._marker),("Validate",self._validate),("Compile IR",self._compile),("Clip opacity",self._set_clip_opacity),("Clip transform",self._set_clip_transform),("Track up",lambda:self._move_track(-1)),("Track down",lambda:self._move_track(1)),("Export MP4",self._export)]:
@@ -35,12 +36,17 @@ class TimelinePanel(QWidget):
             self.sequence=Sequence.create(project.name,project.fps_num,project.fps_den,project.width,project.height)
             self.sequence.tracks=[Track.create("V1","video"),Track.create("A1","audio")]
             self.repository.save(project,self.sequence)
-        self.service=TimelineService(self.sequence,self.refresh); self._refresh_media(); self.refresh()
+        self.service=TimelineService(self.sequence,self._on_timeline_changed); self._refresh_media(); self.refresh()
     def _refresh_media(self):
         self.media_choice.clear()
         if not self.project or not self.media_repository: return
         for asset in self.media_repository.list_for_project(self.project.id):
             self.media_choice.addItem(f"{asset.media_type}: {asset.original_path}",asset)
+    def _on_timeline_changed(self):
+        if self.project and self.sequence:
+            self.repository.save(self.project, self.sequence)
+        self.refresh()
+
     def refresh(self):
         if not self.sequence: return
         self.sequence_name.setText(f"{self.sequence.name} · {self.sequence.fps_num}/{self.sequence.fps_den} fps · {self.sequence.duration_frames} frames")
@@ -54,6 +60,7 @@ class TimelinePanel(QWidget):
         track=self._current_track()
         if track:
             for clip in track.clips: self.clip_list.addItem(f"{clip.name} | start {clip.position} | source {clip.source_in}–{clip.source_out} | {clip.duration} frames")
+        self.canvas.set_sequence(self.sequence)
         if self.selected_clip_id and track:
             for i,c in enumerate(track.clips):
                 if c.id==self.selected_clip_id: self.clip_list.setCurrentRow(i); break
@@ -85,7 +92,7 @@ class TimelinePanel(QWidget):
         kind,ok=QInputDialog.getItem(self,"Track type","Type:",["video","audio"],0,False)
         if not ok: return
         track=Track.create(f"{kind.title()} {len(self.sequence.tracks)+1}",kind)
-        self.sequence.tracks.append(track); self.refresh()
+        self.service.execute(SnapshotCommand(self.sequence, lambda: self.sequence.tracks.append(track)))
     def _add_clip(self):
         track=self._current_track(); asset=self.media_choice.currentData()
         if not track or not asset: QMessageBox.information(self,"Select media","Import media and choose an asset and track first."); return
@@ -170,22 +177,34 @@ class TimelinePanel(QWidget):
         ids={track.clips[self.clip_list.row(item)].id for item in self.clip_list.selectedItems() if 0<=self.clip_list.row(item)<len(track.clips)}
         if len(ids)<2: QMessageBox.information(self,"Group clips","Select at least two clips on the same track."); return
         from timeline.model.entities import new_id
-        group_clips([track],ids,new_id()); self.refresh(); self.status.setText(f"Grouped {len(ids)} clips.")
+        group_id=new_id()
+        self.service.execute(SnapshotCommand(self.sequence, lambda: group_clips([track],ids,group_id)))
+        self.status.setText(f"Grouped {len(ids)} clips.")
     def _lock_track(self):
         track=self._current_track()
-        if track: track.locked=not track.locked; self.refresh(); self.status.setText("Track locked." if track.locked else "Track unlocked.")
+        if track:
+            value=not track.locked
+            self.service.execute(SnapshotCommand(self.sequence, lambda: setattr(track,"locked",value)))
+            self.status.setText("Track locked." if value else "Track unlocked.")
     def _mute_track(self):
         track=self._current_track()
-        if track: track.muted=not track.muted; self.status.setText("Track muted." if track.muted else "Track unmuted.")
+        if track:
+            value=not track.muted
+            self.service.execute(SnapshotCommand(self.sequence, lambda: setattr(track,"muted",value)))
+            self.status.setText("Track muted." if value else "Track unmuted.")
     def _visibility(self):
         track=self._current_track()
-        if track: track.visible=not track.visible; self.status.setText("Track visible." if track.visible else "Track hidden.")
+        if track:
+            value=not track.visible
+            self.service.execute(SnapshotCommand(self.sequence, lambda: setattr(track,"visible",value)))
+            self.status.setText("Track visible." if value else "Track hidden.")
     def _keyframe(self):
         clip=self._selected_clip()
         if not clip: return
         value,ok=QInputDialog.getDouble(self,"Opacity keyframe","Opacity (0–1):",1.0,0.0,1.0,2)
         if ok:
-            set_keyframe(clip,"opacity",max(0,self.position.value()-clip.position),value); self.refresh()
+            frame=max(0,self.position.value()-clip.position)
+            self.service.execute(SnapshotCommand(self.sequence, lambda: set_keyframe(clip,"opacity",frame,value)))
 
     def _persist_clip_settings(self,clip):
         if self.project and self.sequence:
@@ -198,8 +217,7 @@ class TimelinePanel(QWidget):
         current=float(clip.creative_settings.get("opacity",1.0))
         value,ok=QInputDialog.getDouble(self,"Clip opacity","Opacity (0–1):",current,0.0,1.0,2)
         if ok:
-            clip.creative_settings["opacity"]=value
-            self._persist_clip_settings(clip)
+            self.service.execute(SnapshotCommand(self.sequence, lambda: clip.creative_settings.__setitem__("opacity",value)))
 
     def _set_clip_transform(self):
         clip=self._selected_clip()
@@ -213,8 +231,8 @@ class TimelinePanel(QWidget):
         if not ok: return
         sy,ok=QInputDialog.getDouble(self,"Clip transform","Vertical scale:",float(settings.get("scale_y",1.0)),0.05,8.0,2)
         if ok:
-            settings.update({"x":x,"y":y,"scale_x":sx,"scale_y":sy})
-            self._persist_clip_settings(clip)
+            values={"x":x,"y":y,"scale_x":sx,"scale_y":sy}
+            self.service.execute(SnapshotCommand(self.sequence, lambda: settings.update(values)))
 
     def _move_track(self,direction):
         track=self._current_track()
@@ -222,9 +240,9 @@ class TimelinePanel(QWidget):
         index=self.sequence.tracks.index(track)
         target=index+direction
         if not 0<=target<len(self.sequence.tracks): return
-        self.sequence.tracks[index],self.sequence.tracks[target]=self.sequence.tracks[target],self.sequence.tracks[index]
-        self.repository.save(self.project,self.sequence)
-        self.refresh()
+        def reorder():
+            self.sequence.tracks[index],self.sequence.tracks[target]=self.sequence.tracks[target],self.sequence.tracks[index]
+        self.service.execute(SnapshotCommand(self.sequence,reorder))
         self.status.setText(f"{track.name} compositing order updated.")
     def _undo(self):
         if self.service: self.service.undo()
@@ -235,7 +253,8 @@ class TimelinePanel(QWidget):
         marker=Marker.create if False else Marker
         from timeline.model.entities import new_id
         item=Marker(new_id(),self.position.value(),"Marker")
-        self.sequence.markers.append(item); self.refresh(); self.status.setText(f"Marker added at frame {item.frame}")
+        self.service.execute(SnapshotCommand(self.sequence, lambda: self.sequence.markers.append(item)))
+        self.status.setText(f"Marker added at frame {item.frame}")
     def import_audio_studio_placements(self,placements,asset_paths):
         if not self.sequence or not self.project:
             raise RuntimeError("Open a video project before syncing SFX placements")
