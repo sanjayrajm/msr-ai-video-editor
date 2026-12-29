@@ -51,7 +51,7 @@ class AudioStudioPanel(QWidget):
         root=QVBoxLayout(self)
         root.addWidget(QLabel("<h2>Audio Studio · Phase 02B</h2><p>Local SFX, frame-based placement, vocal isolation and mastering</p>"))
         actions=QHBoxLayout()
-        for label,callback in (("Import SFX…",self.import_sfx),("Add audio track…",self.add_audio_track),("Save project…",self.save_project),
+        for label,callback in (("Import SFX…",self.import_sfx),("Add audio track…",self.add_audio_track),("Send SFX to video timeline",self.sync_to_video_timeline),("Save project…",self.save_project),
           ("Open project…",self.open_project),("Preview",self.preview),("Stop",self.player.stop)):
             button=QPushButton(label); button.clicked.connect(callback); actions.addWidget(button)
         root.addLayout(actions)
@@ -116,6 +116,22 @@ class AudioStudioPanel(QWidget):
     def remove_placement(self):
         i=self.placements.currentRow()
         if 0<=i<len(self.project.placements): self.project.placements.pop(i); self.refresh_placements()
+    def sync_to_video_timeline(self):
+        window=self.window()
+        timeline_panel=getattr(window,"timeline_panel",None)
+        if timeline_panel is None or timeline_panel.sequence is None:
+            QMessageBox.information(self,"Video timeline unavailable","Open a video project before syncing SFX placements.")
+            return
+        try:
+            asset_paths={}
+            for placement in self.project.placements:
+                record=self.catalog.assets.get(placement.asset_id)
+                asset_paths[placement.asset_id]=str((self.catalog.assets.directory/record.relative_path).resolve(strict=True))
+            added=timeline_panel.import_audio_studio_placements(self.project.placements,asset_paths)
+            self.status.setText(f"Synced {added} SFX placement(s) to the video timeline.")
+        except (OSError,ValueError,KeyError) as exc:
+            QMessageBox.warning(self,"SFX timeline sync failed",str(exc))
+
     def add_audio_track(self):
         paths,_=QFileDialog.getOpenFileNames(self,"Add audio tracks","","Audio (*.wav *.mp3 *.flac *.ogg *.m4a *.opus *.aac)")
         for path in paths:
