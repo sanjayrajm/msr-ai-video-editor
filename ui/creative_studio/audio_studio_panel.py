@@ -116,6 +116,12 @@ class AudioStudioPanel(QWidget):
     def remove_placement(self):
         i=self.placements.currentRow()
         if 0<=i<len(self.project.placements): self.project.placements.pop(i); self.refresh_placements()
+    def add_audio_track(self):
+        paths,_=QFileDialog.getOpenFileNames(self,"Add audio tracks","","Audio (*.wav *.mp3 *.flac *.ogg *.m4a *.opus *.aac)")
+        for path in paths:
+            source=Path(path).resolve()
+            self.project.tracks.append(AudioTrack(uuid4().hex,source.stem,str(source)))
+        self.status.setText(f"{len(self.project.tracks)} audio track(s) ready for mix.")
     def save_project(self):
         path,_=QFileDialog.getSaveFileName(self,"Save audio project",str(self.project_path or "audio-project.msraudio"),"MSR Audio Project (*.msraudio)")
         if not path:return
