@@ -236,12 +236,30 @@ class TimelinePanel(QWidget):
         from timeline.model.entities import new_id
         item=Marker(new_id(),self.position.value(),"Marker")
         self.sequence.markers.append(item); self.refresh(); self.status.setText(f"Marker added at frame {item.frame}")
+    def import_audio_studio_placements(self,placements,asset_paths):
+        if not self.sequence or not self.project:
+            raise RuntimeError("Open a video project before syncing SFX placements")
+        from creative.audio.timeline import append_sfx_placements_to_sequence
+        added=append_sfx_placements_to_sequence(self.sequence,placements,asset_paths)
+        self.repository.save(self.project,self.sequence)
+        self.refresh()
+        self.status.setText(f"Added {len(added)} Audio Studio SFX clip(s) to the video timeline.")
+        return len(added)
+
+    def _known_media_ids(self):
+        known={a.id for a in self.media_repository.list_for_project(self.project.id)} if self.media_repository and self.project else set()
+        for track in self.sequence.tracks if self.sequence else []:
+            for clip in track.clips:
+                if clip.creative_settings.get("audio_studio_placement"):
+                    known.add(clip.media_id)
+        return known
+
     def _validate(self):
-        issues=TimelineValidator().validate(self.sequence,{a.id for a in self.media_repository.list_for_project(self.project.id)} if self.media_repository and self.project else None)
+        issues=TimelineValidator().validate(self.sequence,self._known_media_ids())
         self.status.setText("Timeline valid." if not issues else " · ".join(issue.message for issue in issues))
     def _compile(self):
         try:
-            ir=TimelineCompiler().compile(self.sequence,{a.id for a in self.media_repository.list_for_project(self.project.id)} if self.media_repository and self.project else None)
+            ir=TimelineCompiler().compile(self.sequence,self._known_media_ids())
             self.status.setText(f"Render IR ready · {len(ir['tracks'])} tracks · {ir['sequence']['duration_frames']} frames")
         except Exception as exc: QMessageBox.warning(self,"Compile failed",str(exc))
     def apply_ai_plan(self, plan):
@@ -287,6 +305,14 @@ class TimelinePanel(QWidget):
             from creative.render import render_timeline
             assets = self.media_repository.list_for_project(self.project.id)
             media_paths = {asset.id: asset.original_path for asset in assets}
+            audio_panel=getattr(self.window(),"audio_studio_panel",None)
+            for track in self.sequence.tracks:
+                for clip in track.clips:
+                    if clip.creative_settings.get("audio_studio_placement"):
+                        if audio_panel is None:
+                            raise RuntimeError("Audio Studio catalog is unavailable for SFX export")
+                        record=audio_panel.catalog.assets.get(clip.media_id)
+                        media_paths[clip.media_id]=str((audio_panel.catalog.assets.directory/record.relative_path).resolve(strict=True))
             result = render_timeline(self.sequence, media_paths, destination)
             self.status.setText(f"Timeline export complete: {result}")
             QMessageBox.information(self, "Export complete", f"Video saved to:\n{result}")
