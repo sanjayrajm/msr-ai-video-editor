@@ -50,6 +50,8 @@ def render_voice_enhanced(source: str | Path, destination: str | Path,
             raise AudioRuntimeError("FFmpeg completed without producing a valid output file.")
         temporary.replace(dst)
         return dst
+    except FileNotFoundError as exc:
+        raise AudioRuntimeError("FFmpeg executable was not found or could not be started.") from exc
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise AudioRuntimeError(str(exc)) from exc
     finally:
