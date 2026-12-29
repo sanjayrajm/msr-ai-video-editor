@@ -1,0 +1,13 @@
+# Phase 02 Validation Rules
+- Resolve SFX IDs only through AssetCatalog and verify file containment and SHA-256 before use.
+- External assets default to review_required until license and allowed-use review.
+- Reject unknown manifest fields, unsafe paths, non-finite numbers and invalid IDs.
+- Start frame must be non-negative; duration must be positive.
+- Fade lengths must be non-negative and their sum cannot exceed placement duration.
+- Gain range: -60 to +24 dB. Ducking range: -36 to 0 dB.
+- Denoise strength range: 0 to 1. High-pass must be below low-pass; both within 20–20000 Hz.
+- Preserve original media; render derived output to a distinct destination and atomically finalize.
+- Check FFmpeg executable and required filters before processing.
+- Voice isolation requires a real installed backend and compatible model license. Missing backend returns an explicit capability error.
+- Cancellation must not leave a partially finalized output.
+- Never interpolate untrusted filenames or prompt text into shell commands; use subprocess argument arrays.
