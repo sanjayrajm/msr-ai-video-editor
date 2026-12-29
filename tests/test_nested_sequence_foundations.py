@@ -18,7 +18,8 @@ def test_nested_sequence_reference_round_trips_and_compiles_to_ir():
 
     restored = Sequence.from_dict(parent.to_dict())
     assert restored.nested_sequence_refs[0].to_dict() == ref.to_dict()
-    assert restored.duration_frames == 60
+    assert restored.nested_sequence_refs[0].duration == 60
+    assert restored.duration_frames == 108
 
     ir = TimelineCompiler().compile(restored)
     assert ir["nested_sequence_refs"] == [ref.to_dict()]
