@@ -31,11 +31,17 @@ def render_voice_enhanced(source: str | Path, destination: str | Path,
     os.close(fd)
     temporary = Path(name)
     try:
+        suffix = dst.suffix.lower()
+        audio_codec = {".wav": "pcm_s16le", ".flac": "flac", ".mp3": "libmp3lame",
+                       ".ogg": "libvorbis", ".opus": "libopus", ".aac": "aac",
+                       ".m4a": "aac", ".mp4": "aac", ".mov": "aac", ".m4v": "aac",
+                       ".mkv": "aac"}.get(suffix)
+        if audio_codec is None:
+            raise AudioRuntimeError(f"Unsupported output extension: {suffix}")
         command = [str(binary), "-hide_banner", "-nostdin", "-y", "-i", str(src),
                    "-map", "0:v?", "-map", "0:a:0", "-c:v", "copy",
                    "-af", build_voice_enhancement_filter(settings),
-                   "-c:a", "aac" if dst.suffix.lower() in {".mp4", ".mov", ".m4v"} else "pcm_s16le",
-                   str(temporary)]
+                   "-c:a", audio_codec, str(temporary)]
         result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, check=False)
         if result.returncode != 0:
             detail = (result.stderr or result.stdout or "Unknown FFmpeg error")[-4000:]
