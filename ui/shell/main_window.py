@@ -107,8 +107,7 @@ class MainWindow(QMainWindow):
         if dialog.exec():
             try: self.settings=self.settings_service.update(dialog.values()); self.timer.start(self.settings.autosave_interval_seconds*1000); self._apply_theme()
             except Exception as exc: QMessageBox.warning(self,"Settings not saved",str(exc))
-    def _diagnostics(self): QMessageBox.information(self,"System diagnostics","
-".join(f"{k}: {v}" for k,v in self.diagnostics.inspect_environment().items()))
+    def _diagnostics(self): QMessageBox.information(self,"System diagnostics","\n".join(f"{k}: {v}" for k,v in self.diagnostics.inspect_environment().items()))
     def _about(self): AboutDialog(self).exec()
     def closeEvent(self,event):
         if self.projects.current is not None:
