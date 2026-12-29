@@ -32,17 +32,17 @@ def test_every_registered_timeline_action_has_a_handler():
             if isinstance(callback, ast.Attribute) and isinstance(callback.value, ast.Name):
                 if callback.value.id == "self":
                     registered.add(callback.attr)
-        if isinstance(node.func, ast.Name) and node.func.id == "QPushButton":
-            # The action toolbar is built from (label, self._handler) tuples.
-            parent = node
-            for candidate in ast.walk(panel_class):
-                if isinstance(candidate, ast.For) and node in list(ast.walk(candidate.iter)):
-                    parent = candidate
-                    break
-            for callback in ast.walk(parent):
-                if isinstance(callback, ast.Attribute) and isinstance(callback.value, ast.Name):
-                    if callback.value.id == "self" and callback.attr.startswith("_"):
-                        registered.add(callback.attr)
+
+    toolbar = next(
+        node for node in ast.walk(panel_class)
+        if isinstance(node, ast.For)
+        and isinstance(node.target, ast.Tuple)
+        and len(node.target.elts) == 2
+    )
+    for callback in ast.walk(toolbar.iter):
+        if isinstance(callback, ast.Attribute) and isinstance(callback.value, ast.Name):
+            if callback.value.id == "self" and callback.attr.startswith("_"):
+                registered.add(callback.attr)
 
     assert registered
     assert registered <= methods
