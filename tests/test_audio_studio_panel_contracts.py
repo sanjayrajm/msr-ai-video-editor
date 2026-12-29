@@ -54,3 +54,15 @@ def test_project_persists_mastering_settings(tmp_path):
     assert restored.target_loudness_lufs == -14.0
     assert restored.true_peak_db == -1.0
     assert restored.master_gain_db == -2.0
+
+
+def test_mixer_applies_sfx_fades_in_frame_time(tmp_path):
+    source = tmp_path / "whoosh.wav"
+    source.write_bytes(b"placeholder")
+    track = AudioTrack("sfx-fade", "Whoosh", str(source), start_frame=0,
+                       duration_frames=100, fade_in_frames=10, fade_out_frames=20)
+    _, graph = build_mix_filter_graph(
+        [track], MixSettings(), frame_rate_num=25, frame_rate_den=1
+    )
+    assert "afade=t=in:st=0:d=0.400000000" in graph
+    assert "afade=t=out:st=3.200000000:d=0.800000000" in graph
