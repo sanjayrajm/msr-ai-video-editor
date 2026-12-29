@@ -45,7 +45,11 @@ def append_sfx_placements_to_sequence(sequence, placements, asset_paths, *, trac
     if track is None:
         track = Track.create(track_name, "audio")
         sequence.tracks.append(track)
-    existing = {clip.creative_settings.get("audio_studio_placement") for clip in track.clips}
+    existing = {
+        tuple(signature) if isinstance(signature, list) else signature
+        for clip in track.clips
+        if (signature := clip.creative_settings.get("audio_studio_placement")) is not None
+    }
     added = []
     for placement in placements:
         if placement.asset_id not in asset_paths:
