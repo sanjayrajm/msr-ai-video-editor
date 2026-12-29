@@ -22,14 +22,21 @@ class AudioTrack:
     gain_db: float = 0.0
     muted: bool = False
     solo: bool = False
+    duration_frames: int | None = None
 
     def __post_init__(self) -> None:
         if not self.track_id.strip() or not self.name.strip() or not self.source_path.strip():
             raise ValueError("Audio track id, name and source path are required.")
-        if isinstance(self.start_frame, bool) or self.start_frame < 0:
-            raise ValueError("Audio track start frame must be non-negative.")
+        if isinstance(self.start_frame, bool) or not isinstance(self.start_frame, int) or self.start_frame < 0:
+            raise ValueError("Audio track start frame must be a non-negative integer.")
         if not -60.0 <= self.gain_db <= 24.0:
             raise ValueError("Audio track gain must be between -60 and 24 dB.")
+        if self.duration_frames is not None and (
+            isinstance(self.duration_frames, bool)
+            or not isinstance(self.duration_frames, int)
+            or self.duration_frames <= 0
+        ):
+            raise ValueError("Audio track duration must be a positive frame count.")
 
 
 @dataclass
@@ -41,6 +48,8 @@ class AudioProject:
     placements: list[SFXPlacement] = field(default_factory=list)
     tracks: list[AudioTrack] = field(default_factory=list)
     master_gain_db: float = 0.0
+    target_loudness_lufs: float = -16.0
+    true_peak_db: float = -1.5
 
     def __post_init__(self) -> None:
         if not self.project_id.strip() or not self.name.strip():
@@ -49,6 +58,10 @@ class AudioProject:
             raise ValueError("Project frame rate must be positive.")
         if not -60.0 <= self.master_gain_db <= 24.0:
             raise ValueError("Master gain must be between -60 and 24 dB.")
+        if not -30.0 <= self.target_loudness_lufs <= -5.0:
+            raise ValueError("Target loudness must be between -30 and -5 LUFS.")
+        if not -9.0 <= self.true_peak_db <= 0.0:
+            raise ValueError("True peak must be between -9 and 0 dBTP.")
 
 
 def _placement_dict(item: SFXPlacement) -> dict[str, Any]:
@@ -70,6 +83,8 @@ def save_audio_project(project: AudioProject, path: str | Path) -> Path:
             "frame_rate_num": project.frame_rate_num,
             "frame_rate_den": project.frame_rate_den,
             "master_gain_db": project.master_gain_db,
+            "target_loudness_lufs": project.target_loudness_lufs,
+            "true_peak_db": project.true_peak_db,
             "placements": [_placement_dict(item) for item in project.placements],
             "tracks": [asdict(item) for item in project.tracks],
         },
@@ -105,4 +120,6 @@ def load_audio_project(path: str | Path) -> AudioProject:
         project_id=data["project_id"], name=data["name"],
         frame_rate_num=data["frame_rate_num"], frame_rate_den=data["frame_rate_den"],
         placements=placements, tracks=tracks, master_gain_db=data.get("master_gain_db", 0.0),
+        target_loudness_lufs=data.get("target_loudness_lufs", -16.0),
+        true_peak_db=data.get("true_peak_db", -1.5),
     )
