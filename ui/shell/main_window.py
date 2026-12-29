@@ -14,6 +14,7 @@ from ui.creative_studio.subtitle_title_panel import SubtitleTitlePanel
 from ui.creative_studio.thumbnail_panel import ThumbnailCreatorPanel
 from ui.creative_studio.effects_transition_panel import EffectsTransitionsPanel
 from ui.creative_studio.audio_crossfade_panel import AudioCrossfadePanel
+from ui.creative_studio.audio_workflow_panel import AudioWorkflowPanel
 logger=logging.getLogger(__name__)
 
 class MainWindow(QMainWindow):
@@ -38,6 +39,8 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.effects_transitions_panel,"Effects & Transitions")
         self.audio_crossfade_panel=AudioCrossfadePanel(self)
         self.tabs.addTab(self.audio_crossfade_panel,"Audio Crossfade")
+        self.audio_workflow_panel=AudioWorkflowPanel(self)
+        self.tabs.addTab(self.audio_workflow_panel,"Audio Intelligence & SFX")
         self.subtitle_title_panel=SubtitleTitlePanel(self)
         self.tabs.addTab(self.subtitle_title_panel,"Subtitles & Titles")
         self.thumbnail_panel=ThumbnailCreatorPanel(self)

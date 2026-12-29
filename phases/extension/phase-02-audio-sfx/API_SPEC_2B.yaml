@@ -1,0 +1,28 @@
+openapi: 3.1.0
+info:
+  title: MSR Audio Workflow Local Service Contract
+  version: 0.3.0
+  description: Local desktop service contract; not a deployed HTTP API.
+paths:
+  /audio/sfx:
+    get:
+      summary: Search the local SFX catalog
+      parameters:
+        - {in: query, name: q, schema: {type: string, maxLength: 120}}
+        - {in: query, name: category, schema: {type: string}}
+        - {in: query, name: include_unreviewed, schema: {type: boolean, default: true}}
+      responses:
+        '200': {description: Matching assets and rights metadata}
+  /audio/voice/enhance:
+    post:
+      summary: Render a non-destructive voice-enhanced media copy
+      responses:
+        '200': {description: New output path after successful FFmpeg render}
+        '422': {description: Invalid source, destination or filter parameters}
+        '503': {description: FFmpeg unavailable}
+  /audio/voice/isolate:
+    post:
+      summary: Optional neural voice isolation capability
+      responses:
+        '202': {description: Configured backend accepted the request}
+        '503': {description: No compatible licensed backend is installed}

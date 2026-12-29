@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MSR Phase 02B Audio Workflow",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "sfx_asset_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$"},
+    "rights_status": {"enum": ["verified", "review_required"]},
+    "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["start_frame", "duration_frames"],
+      "properties": {
+        "start_frame": {"type": "integer", "minimum": 0},
+        "duration_frames": {"type": "integer", "minimum": 1},
+        "gain_db": {"type": "number", "minimum": -60, "maximum": 24},
+        "fade_in_frames": {"type": "integer", "minimum": 0},
+        "fade_out_frames": {"type": "integer", "minimum": 0},
+        "ducking_db": {"type": "number", "minimum": -36, "maximum": 0}
+      }
+    },
+    "voice_enhancement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "denoise_strength": {"type": "number", "minimum": 0, "maximum": 1},
+        "highpass_hz": {"type": "integer", "minimum": 20, "maximum": 20000},
+        "lowpass_hz": {"type": "integer", "minimum": 20, "maximum": 20000},
+        "compressor_threshold_db": {"type": "number", "minimum": -60, "maximum": 0},
+        "compressor_ratio": {"type": "number", "minimum": 1, "maximum": 20}
+      }
+    }
+  }
+}
