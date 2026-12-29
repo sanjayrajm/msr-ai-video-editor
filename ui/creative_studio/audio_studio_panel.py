@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QComboBox,QDoubleSpinBox,QFileDialog,QFormLayout,
 from creative.assets import AssetCatalog
 from creative.audio.isolation import LocalDemucsIsolation, NeuralIsolationError
 from creative.audio.mixer import AudioMixError, MixSettings, render_audio_mix
-from creative.audio.project import AudioProject, load_audio_project, save_audio_project
+from creative.audio.project import AudioProject, AudioTrack, load_audio_project, save_audio_project
 from creative.audio.sfx import SFXCatalog, SFXCategory
 from creative.audio.timeline import MIME_SFX_ASSET, encode_sfx_drag, decode_sfx_drag, placement_from_drop
 
@@ -126,6 +126,9 @@ class AudioStudioPanel(QWidget):
         path,_=QFileDialog.getSaveFileName(self,"Save audio project",str(self.project_path or "audio-project.msraudio"),"MSR Audio Project (*.msraudio)")
         if not path:return
         try:
+            self.project.master_gain_db=self.master_gain.value()
+            self.project.target_loudness_lufs=self.lufs.value()
+            self.project.true_peak_db=self.true_peak.value()
             save_audio_project(self.project,path); self.project_path=Path(path); self.status.setText(f"Project saved: {path}")
         except (OSError,ValueError) as exc: QMessageBox.warning(self,"Save failed",str(exc))
     def open_project(self):
@@ -133,7 +136,10 @@ class AudioStudioPanel(QWidget):
         if not path:return
         try:
             self.project=load_audio_project(path); self.project_path=Path(path)
-            self.master_gain.setValue(self.project.master_gain_db); self.refresh_placements()
+            self.master_gain.setValue(self.project.master_gain_db)
+            self.lufs.setValue(self.project.target_loudness_lufs)
+            self.true_peak.setValue(self.project.true_peak_db)
+            self.refresh_placements()
             self.status.setText(f"Project restored: {path}")
         except (OSError,ValueError,KeyError,TypeError) as exc: QMessageBox.warning(self,"Open failed",str(exc))
     def choose_model(self):
@@ -156,7 +162,22 @@ class AudioStudioPanel(QWidget):
         if not dest:return
         try:
             settings=MixSettings(target_loudness_lufs=self.lufs.value(),true_peak_db=self.true_peak.value())
-            result=render_audio_mix(self.project.tracks,dest,settings=settings,master_gain_db=self.master_gain.value(),
+            self.project.master_gain_db=self.master_gain.value()
+            self.project.target_loudness_lufs=self.lufs.value()
+            self.project.true_peak_db=self.true_peak.value()
+            mix_tracks=list(self.project.tracks)
+            for index,placement in enumerate(self.project.placements):
+                record=self.catalog.assets.get(placement.asset_id)
+                source=(self.catalog.assets.directory/record.relative_path).resolve(strict=True)
+                mix_tracks.append(AudioTrack(
+                    track_id=f"sfx-{index}-{placement.asset_id}",name=record.name,
+                    source_path=str(source),start_frame=placement.start_frame,
+                    gain_db=placement.gain_db,duration_frames=placement.duration_frames,
+                ))
+            if not mix_tracks:
+                QMessageBox.information(self,"No audio tracks","Add audio tracks or place SFX before rendering.")
+                return
+            result=render_audio_mix(mix_tracks,dest,settings=settings,master_gain_db=self.master_gain.value(),
                 frame_rate_num=self.project.frame_rate_num,frame_rate_den=self.project.frame_rate_den)
             self.status.setText(f"Mastered mix exported: {result}")
         except (AudioMixError,ValueError,OSError) as exc: QMessageBox.warning(self,"Mix failed",str(exc))
