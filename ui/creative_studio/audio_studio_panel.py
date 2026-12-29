@@ -51,7 +51,7 @@ class AudioStudioPanel(QWidget):
         root=QVBoxLayout(self)
         root.addWidget(QLabel("<h2>Audio Studio · Phase 02B</h2><p>Local SFX, frame-based placement, vocal isolation and mastering</p>"))
         actions=QHBoxLayout()
-        for label,callback in (("Import SFX…",self.import_sfx),("Save project…",self.save_project),
+        for label,callback in (("Import SFX…",self.import_sfx),("Add audio track…",self.add_audio_track),("Save project…",self.save_project),
           ("Open project…",self.open_project),("Preview",self.preview),("Stop",self.player.stop)):
             button=QPushButton(label); button.clicked.connect(callback); actions.addWidget(button)
         root.addLayout(actions)
