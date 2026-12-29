@@ -1,4 +1,4 @@
-"""Compile validated sequence data to a renderer-neutral intermediate representation."""
+""""Compile validated sequence data to a renderer-neutral intermediate representation."""
 from collections.abc import Mapping
 
 from timeline.model.entities import Sequence
@@ -81,6 +81,11 @@ class TimelineCompiler:
             for ref in current.nested_sequence_refs:
                 item = {"reference": ref.to_dict(), "enabled": ref.enabled}
                 if ref.enabled:
+                    # Check the active traversal path before lookup: an ancestor
+                    # may be absent from sequence_lookup but is still a cycle.
+                    if ref.sequence_id in next_ancestry:
+                        chain = " -> ".join((*next_ancestry, ref.sequence_id))
+                        raise TimelineCompileError(f"Circular nested sequence reference: {chain}")
                     child = sequence_lookup.get(ref.sequence_id)
                     if child is None:
                         raise TimelineCompileError(
