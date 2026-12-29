@@ -384,7 +384,7 @@ def render_timeline_recursive(
     if not executable:
         raise CreativeRenderError("FFmpeg was not found on PATH")
 
-    def render_node(current: Sequence, target: Path, ancestry: tuple[str, ...]) -> Path:
+    def render_node(current: Sequence, target: Path, ancestry: tuple[str, ...], temp_root: Path) -> Path:
         if current.id in ancestry:
             chain = " -> ".join((*ancestry, current.id))
             raise CreativeRenderError(f"Circular nested sequence reference: {chain}")
@@ -397,7 +397,6 @@ def render_timeline_recursive(
         working = copy.deepcopy(current)
         working.nested_sequence_refs = []
         working_paths = dict(media_paths)
-        temp_root = target.parent
         for index, ref in enumerate(current.nested_sequence_refs):
             if not ref.enabled:
                 continue
@@ -418,14 +417,17 @@ def render_timeline_recursive(
                     f"Nested sequence range for {ref.name} exceeds child sequence duration"
                 )
             child_path = temp_root / f"nested-{current.id}-{ref.id}.mp4"
-            render_node(child, child_path, next_ancestry)
-
             parent_fps = current.fps_num / current.fps_den
             child_fps = child.fps_num / child.fps_den
             if not math.isfinite(parent_fps) or parent_fps <= 0 or not math.isfinite(child_fps) or child_fps <= 0:
                 raise CreativeRenderError("Nested sequence frame rates must be positive")
-            source_start = round((ref.source_in / child_fps) * parent_fps)
-            source_end = source_start + ref.duration
+            if current.fps_num * child.fps_den != child.fps_num * current.fps_den:
+                raise CreativeRenderError(
+                    "Nested sequence rendering currently requires matching parent and child frame rates"
+                )
+            render_node(child, child_path, next_ancestry, temp_root)
+            source_start = ref.source_in
+            source_end = ref.source_out
             media_id = f"__nested_{ref.id}"
             working_paths[media_id] = child_path
 
@@ -452,4 +454,6 @@ def render_timeline_recursive(
         )
 
     final_target = Path(destination).expanduser().resolve()
-    return render_node(sequence, final_target, ())
+    final_target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="msr-nested-render-") as folder:
+        return render_node(sequence, final_target, (), Path(folder))
