@@ -156,8 +156,8 @@ class AudioStudioPanel(QWidget):
             result=backend.isolate_voice(source,dest); self.status.setText(f"Vocal stem rendered: {result}")
         except (NeuralIsolationError,OSError,ValueError) as exc: QMessageBox.warning(self,"Voice isolation unavailable or failed",str(exc))
     def render_mix(self):
-        if not self.project.tracks:
-            QMessageBox.information(self,"No audio tracks","Add audio tracks with valid local source paths to the project before rendering."); return
+        if not self.project.tracks and not self.project.placements:
+            QMessageBox.information(self,"No audio tracks","Add audio tracks or place SFX before rendering."); return
         dest,_=QFileDialog.getSaveFileName(self,"Export mastered mix","mastered-mix.wav","Audio (*.wav *.flac *.mp3 *.m4a *.ogg *.opus)")
         if not dest:return
         try:
@@ -173,6 +173,7 @@ class AudioStudioPanel(QWidget):
                     track_id=f"sfx-{index}-{placement.asset_id}",name=record.name,
                     source_path=str(source),start_frame=placement.start_frame,
                     gain_db=placement.gain_db,duration_frames=placement.duration_frames,
+                    fade_in_frames=placement.fade_in_frames,fade_out_frames=placement.fade_out_frames,
                 ))
             if not mix_tracks:
                 QMessageBox.information(self,"No audio tracks","Add audio tracks or place SFX before rendering.")
