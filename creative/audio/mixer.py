@@ -41,14 +41,23 @@ def build_mix_filter_graph(tracks: list[AudioTrack], settings: MixSettings,
         args.extend(["-i",str(path)])
         label=f"a{index}"
         delay_ms=round(track.start_frame*1000*frame_rate_den/frame_rate_num)
-        duration_filter = ""
-        if track.duration_frames is not None:
-            duration_seconds = track.duration_frames * frame_rate_den / frame_rate_num
-            duration_filter = f"atrim=duration={duration_seconds:.9f},asetpts=PTS-STARTPTS,"
+        duration_seconds = (track.duration_frames * frame_rate_den / frame_rate_num
+                             if track.duration_frames is not None else None)
+        clip_filters = []
+        if duration_seconds is not None:
+            clip_filters.extend([f"atrim=duration={duration_seconds:.9f}", "asetpts=PTS-STARTPTS"])
+        if track.fade_in_frames:
+            fade_in = track.fade_in_frames * frame_rate_den / frame_rate_num
+            clip_filters.append(f"afade=t=in:st=0:d={fade_in:.9f}")
+        if track.fade_out_frames:
+            fade_out = track.fade_out_frames * frame_rate_den / frame_rate_num
+            fade_start = max(0.0, (duration_seconds or 0.0) - fade_out)
+            clip_filters.append(f"afade=t=out:st={fade_start:.9f}:d={fade_out:.9f}")
+        clip_filter = (",".join(clip_filters) + ",") if clip_filters else ""
         filters.append(
             f"[{index}:a]aresample={settings.sample_rate},"
             f"aformat=sample_fmts=fltp:channel_layouts={'stereo' if settings.channels==2 else 'mono'},"
-            f"{duration_filter}adelay={delay_ms}:all=1,volume={track.gain_db:.3f}dB[{label}]"
+            f"{clip_filter}adelay={delay_ms}:all=1,volume={track.gain_db:.3f}dB[{label}]"
         )
         labels.append(f"[{label}]")
     filters.append(
