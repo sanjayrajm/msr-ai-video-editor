@@ -59,6 +59,21 @@ class TimelineValidator:
                         if keyframe.interpolation not in {"linear", "hold", "bezier"}:
                             issues.append(ValidationIssue("invalid_keyframe_interpolation", f"Unsupported keyframe interpolation: {keyframe.interpolation}", track.id, clip.id))
 
+        nested_ids = set()
+        for nested in sequence.nested_sequence_refs:
+            if not nested.id or nested.id in nested_ids:
+                issues.append(ValidationIssue("duplicate_nested_sequence_ref", f"Missing or duplicate nested sequence reference ID {nested.id}"))
+            nested_ids.add(nested.id)
+            if not nested.sequence_id:
+                issues.append(ValidationIssue("missing_nested_sequence_id", "Nested sequence reference must identify a child sequence"))
+            elif nested.sequence_id == sequence.id:
+                issues.append(ValidationIssue("self_nested_sequence", "A sequence cannot directly contain itself"))
+            if (isinstance(nested.position, bool) or not isinstance(nested.position, int)
+                    or isinstance(nested.source_in, bool) or not isinstance(nested.source_in, int)
+                    or isinstance(nested.source_out, bool) or not isinstance(nested.source_out, int)
+                    or nested.position < 0 or nested.source_in < 0 or nested.source_out <= nested.source_in):
+                issues.append(ValidationIssue("invalid_nested_sequence_range", f"Nested sequence reference {nested.id} has an invalid frame range"))
+
         marker_ids = set()
         for marker in sequence.markers:
             if marker.id in marker_ids:
