@@ -29,7 +29,7 @@ def test_timeline_edits_survive_project_save_and_reopen(tmp_path):
     assert reopened is not None
     assert reopened.to_dict() == sequence.to_dict()
     assert reopened.frame_rate == sequence.frame_rate
-    assert reopened.duration_frames == 162
+    assert reopened.duration_frames == 180
     assert [track.kind for track in reopened.tracks] == ["video", "audio"]
     assert reopened.tracks[0].clips[0].source_in == 30
 
