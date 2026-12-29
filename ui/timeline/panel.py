@@ -198,6 +198,16 @@ class TimelinePanel(QWidget):
             value=not track.visible
             self.service.execute(SnapshotCommand(self.sequence, lambda: setattr(track,"visible",value)))
             self.status.setText("Track visible." if value else "Track hidden.")
+    def _solo_track(self):
+        """Toggle solo for the selected track; all track state changes are undoable."""
+        track = self._current_track()
+        if not track or not self.service:
+            return
+        value = not track.solo
+        self.service.execute(
+            SnapshotCommand(self.sequence, lambda: setattr(track, "solo", value))
+        )
+        self.status.setText("Track solo enabled." if value else "Track solo disabled.")
     def _keyframe(self):
         clip=self._selected_clip()
         if not clip: return
@@ -250,7 +260,6 @@ class TimelinePanel(QWidget):
         if self.service: self.service.redo()
     def _marker(self):
         if not self.sequence: return
-        marker=Marker.create if False else Marker
         from timeline.model.entities import new_id
         item=Marker(new_id(),self.position.value(),"Marker")
         self.service.execute(SnapshotCommand(self.sequence, lambda: self.sequence.markers.append(item)))
