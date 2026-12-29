@@ -1,5 +1,7 @@
 from creative.audio.project import AudioProject,AudioTrack,load_audio_project,save_audio_project
 from creative.audio.mixer import MixSettings,build_mix_filter_graph
+from creative.audio.timeline import append_sfx_placements_to_sequence
+from timeline.model.entities import Sequence,Track
 from creative.audio.sfx import SFXPlacement
 from creative.audio.timeline import decode_sfx_drag,encode_sfx_drag,placement_from_drop
 from creative.audio.isolation import LocalDemucsIsolation
@@ -66,3 +68,19 @@ def test_mixer_applies_sfx_fades_in_frame_time(tmp_path):
     )
     assert "afade=t=in:st=0:d=0.400000000" in graph
     assert "afade=t=out:st=3.200000000:d=0.800000000" in graph
+
+
+def test_audio_studio_placements_become_idempotent_native_timeline_clips():
+    sequence = Sequence.create("SFX integration", 25, 1)
+    sequence.tracks.append(Track.create("A1", "audio"))
+    placement = SFXPlacement("whoosh", 50, 100, gain_db=-4.0,
+                             fade_in_frames=10, fade_out_frames=20)
+    paths = {"whoosh": "/tmp/whoosh.wav"}
+    first = append_sfx_placements_to_sequence(sequence, [placement], paths)
+    second = append_sfx_placements_to_sequence(sequence, [placement], paths)
+    assert len(first) == 1
+    assert second == []
+    clip = next(c for t in sequence.tracks for c in t.clips)
+    assert (clip.position, clip.duration) == (50, 100)
+    assert clip.creative_settings["gain_db"] == -4.0
+    assert clip.creative_settings["fade_in_frames"] == 10
