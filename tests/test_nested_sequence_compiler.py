@@ -14,7 +14,7 @@ def _sequence_with_duration(name, duration):
 
 
 def test_recursive_compiler_resolves_nested_sequence_tree():
-    parent = Sequence.create("Parent")
+    parent = _sequence_with_duration("Parent", 150)
     child = _sequence_with_duration("Child", 120)
     grandchild = _sequence_with_duration("Grandchild", 80)
     child.nested_sequence_refs.append(
@@ -45,8 +45,8 @@ def test_recursive_compiler_reports_missing_child_sequence():
 
 
 def test_recursive_compiler_rejects_circular_sequence_graph():
-    parent = Sequence.create("Parent")
-    child = Sequence.create("Child")
+    parent = _sequence_with_duration("Parent", 20)
+    child = _sequence_with_duration("Child", 20)
     parent.nested_sequence_refs.append(
         NestedSequenceRef(child.id, position=0, source_in=0, source_out=10)
     )
