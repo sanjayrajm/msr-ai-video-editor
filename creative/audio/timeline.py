@@ -30,3 +30,40 @@ def placement_from_drop(asset_id: str, *, x_position: float, pixels_per_second: 
     start_frame = round((x_position / pixels_per_second) * frame_rate_num / frame_rate_den)
     duration = duration_frames if duration_frames is not None else max(1, round(frame_rate_num / frame_rate_den))
     return SFXPlacement(asset_id=asset_id, start_frame=start_frame, duration_frames=duration)
+
+
+def append_sfx_placements_to_sequence(sequence, placements, asset_paths, *, track_name="SFX"):
+    """Materialize Audio Studio placements as editable native timeline audio clips.
+
+    The caller supplies catalog asset paths keyed by asset id. Repeated syncs are
+    idempotent: a placement signature is stored in each clip's creative settings.
+    """
+    from timeline.model.entities import Clip, Track
+
+    track = next((item for item in sequence.tracks
+                  if item.kind == "audio" and item.name == track_name), None)
+    if track is None:
+        track = Track.create(track_name, "audio")
+        sequence.tracks.append(track)
+    existing = {clip.creative_settings.get("audio_studio_placement") for clip in track.clips}
+    added = []
+    for placement in placements:
+        if placement.asset_id not in asset_paths:
+            raise ValueError(f"Missing local media path for SFX asset: {placement.asset_id}")
+        signature = (placement.asset_id, placement.start_frame, placement.duration_frames,
+                     placement.gain_db, placement.fade_in_frames, placement.fade_out_frames)
+        if signature in existing:
+            continue
+        clip = Clip.create(placement.asset_id, placement.start_frame, 0,
+                           placement.duration_frames, placement.asset_id)
+        clip.creative_settings.update({
+            "audio_studio_placement": signature,
+            "gain_db": placement.gain_db,
+            "fade_in_frames": placement.fade_in_frames,
+            "fade_out_frames": placement.fade_out_frames,
+        })
+        track.clips.append(clip)
+        existing.add(signature)
+        added.append(clip)
+    track.clips.sort(key=lambda item: (item.position, item.id))
+    return added
