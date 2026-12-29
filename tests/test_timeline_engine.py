@@ -95,3 +95,18 @@ def test_validator_checks_keyframe_values_and_interpolation():
     codes = {issue.code for issue in TimelineValidator().validate(seq)}
     assert "invalid_keyframe_value" in codes
     assert "invalid_keyframe_interpolation" in codes
+
+
+def test_snapshot_restore_preserves_references_for_older_commands():
+    from timeline.commands.base import SnapshotCommand
+    from timeline.service import TimelineService
+    seq, track, clip = setup()
+    service = TimelineService(seq)
+    added = Clip.create("media-2", 100, 0, 20, "Later")
+    service.execute(CallableCommand(lambda: insert_clip(track, added), lambda: delete_clip(track, added.id)))
+    service.execute(SnapshotCommand(seq, lambda: setattr(track, "muted", True)))
+    assert seq.tracks[0].muted is True
+    assert service.undo() is True
+    assert seq.tracks[0].muted is False
+    assert service.undo() is True
+    assert all(item.id != added.id for item in seq.tracks[0].clips)
