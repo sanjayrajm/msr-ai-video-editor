@@ -1,0 +1,58 @@
+openapi: 3.1.0
+info:
+  title: MSR Audio and SFX Local Contracts
+  version: 0.2.0
+  description: Local application service contracts, not a deployed network API.
+paths:
+  /audio/sfx:
+    get:
+      summary: Search the local rights-aware SFX catalog
+      parameters:
+        - in: query
+          name: q
+          schema: {type: string, maxLength: 120}
+        - in: query
+          name: category
+          schema: {type: string, enum: [ui, whoosh, riser, impact, hit, transition, ambience, nature, crowd, machinery, foley, alert, cinematic, gaming, other]}
+        - in: query
+          name: include_unreviewed
+          schema: {type: boolean, default: true}
+      responses:
+        '200': {description: Matching local SFX records and rights state}
+  /audio/sfx/placements:
+    post:
+      summary: Validate a frame-based SFX placement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SFXPlacement'}
+      responses:
+        '201': {description: Validated placement}
+        '422': {description: Invalid frame or audio parameters}
+  /audio/voice/enhance:
+    post:
+      summary: Build a non-destructive voice enhancement render job
+      responses:
+        '202': {description: Accepted after FFmpeg capability validation}
+        '501': {description: Required FFmpeg filter unavailable}
+  /audio/voice/isolate:
+    post:
+      summary: Request optional neural voice isolation
+      responses:
+        '202': {description: Accepted by installed backend}
+        '503': {description: No compatible licensed backend installed}
+components:
+  schemas:
+    SFXPlacement:
+      type: object
+      additionalProperties: false
+      required: [asset_id, start_frame, duration_frames]
+      properties:
+        asset_id: {type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$'}
+        start_frame: {type: integer, minimum: 0}
+        duration_frames: {type: integer, minimum: 1}
+        gain_db: {type: number, minimum: -60, maximum: 24, default: 0}
+        fade_in_frames: {type: integer, minimum: 0, default: 0}
+        fade_out_frames: {type: integer, minimum: 0, default: 0}
+        ducking_db: {type: number, minimum: -36, maximum: 0, default: 0}
