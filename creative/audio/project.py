@@ -23,6 +23,8 @@ class AudioTrack:
     muted: bool = False
     solo: bool = False
     duration_frames: int | None = None
+    fade_in_frames: int = 0
+    fade_out_frames: int = 0
 
     def __post_init__(self) -> None:
         if not self.track_id.strip() or not self.name.strip() or not self.source_path.strip():
@@ -37,6 +39,11 @@ class AudioTrack:
             or self.duration_frames <= 0
         ):
             raise ValueError("Audio track duration must be a positive frame count.")
+        fades=(self.fade_in_frames,self.fade_out_frames)
+        if any(isinstance(value,bool) or not isinstance(value,int) or value<0 for value in fades):
+            raise ValueError("Audio track fades must be non-negative frame counts.")
+        if self.duration_frames is not None and sum(fades)>self.duration_frames:
+            raise ValueError("Audio track fades exceed its duration.")
 
 
 @dataclass
