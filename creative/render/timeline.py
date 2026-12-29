@@ -311,10 +311,22 @@ def render_timeline(
                 duration = clip.duration / fps
                 delay_ms = round(clip.position / fps * 1000)
                 label = f"audio{audio_index}"
-                graph.append(
-                    f"[{input_id}:a:0]atrim=start={start:.8f}:duration={duration:.8f},"
-                    f"asetpts=PTS-STARTPTS,adelay=delays={delay_ms}:all=1[{label}]"
-                )
+                settings = clip.creative_settings or {}
+                gain_db = float(settings.get("gain_db", 0.0))
+                fade_in_frames = int(settings.get("fade_in_frames", 0))
+                fade_out_frames = int(settings.get("fade_out_frames", 0))
+                if not math.isfinite(gain_db) or not -60.0 <= gain_db <= 24.0:
+                    raise CreativeRenderError(f"Invalid audio gain for clip {clip.name}")
+                if min(fade_in_frames, fade_out_frames) < 0 or fade_in_frames + fade_out_frames > clip.duration:
+                    raise CreativeRenderError(f"Invalid audio fade range for clip {clip.name}")
+                audio_filters = [f"atrim=start={start:.8f}:duration={duration:.8f}", "asetpts=PTS-STARTPTS"]
+                if fade_in_frames:
+                    audio_filters.append(f"afade=t=in:st=0:d={fade_in_frames / fps:.8f}")
+                if fade_out_frames:
+                    fade_duration = fade_out_frames / fps
+                    audio_filters.append(f"afade=t=out:st={max(0.0, duration - fade_duration):.8f}:d={fade_duration:.8f}")
+                audio_filters.extend([f"volume={gain_db:.3f}dB", f"adelay=delays={delay_ms}:all=1"])
+                graph.append(f"[{input_id}:a:0]" + ",".join(audio_filters) + f"[{label}]")
                 audio_labels.append(f"[{label}]")
             if audio_labels:
                 graph.append(
