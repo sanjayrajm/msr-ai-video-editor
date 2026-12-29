@@ -24,6 +24,7 @@ class _SFXList(QListWidget):
 class _PlacementList(QListWidget):
     def __init__(self,owner):
         super().__init__(owner); self.owner=owner; self.setAcceptDrops(True)
+        self.setMinimumWidth(720)
         self.setDragDropMode(QListWidget.DragDropMode.DropOnly)
     def dragEnterEvent(self,event):
         event.acceptProposedAction() if event.mimeData().hasFormat(MIME_SFX_ASSET) else event.ignore()
@@ -32,8 +33,8 @@ class _PlacementList(QListWidget):
     def dropEvent(self,event):
         try:
             asset_id=decode_sfx_drag(bytes(event.mimeData().data(MIME_SFX_ASSET)))
-            row=max(0,self.indexAt(event.position().toPoint()).row())
-            placement=placement_from_drop(asset_id,x_position=row*48.0,pixels_per_second=48.0,
+            x_position=max(0.0,float(event.position().x()))
+            placement=placement_from_drop(asset_id,x_position=x_position,pixels_per_second=48.0,
                 frame_rate_num=self.owner.project.frame_rate_num,frame_rate_den=self.owner.project.frame_rate_den)
             self.owner.project.placements.append(placement); self.owner.refresh_placements()
             event.acceptProposedAction()
@@ -65,7 +66,7 @@ class AudioStudioPanel(QWidget):
         self.assets=_SFXList(); self.assets.setDragEnabled(True); self.assets.itemDoubleClicked.connect(lambda _item:self.preview())
         ll.addWidget(self.assets); splitter.addWidget(left)
         right=QWidget(); rl=QVBoxLayout(right)
-        rl.addWidget(QLabel("SFX timeline · drag an asset into this placement list"))
+        rl.addWidget(QLabel("SFX timeline · drop horizontally to set time · 48 px = 1 second"))
         self.placements=_PlacementList(self); rl.addWidget(self.placements)
         remove=QPushButton("Remove selected placement"); remove.clicked.connect(self.remove_placement); rl.addWidget(remove)
         form=QFormLayout()
