@@ -34,7 +34,7 @@ def test_recursive_render_materializes_child_video_and_audio_layers(tmp_path):
     def fake_render(sequence, media_paths, destination, **kwargs):
         destination = Path(destination)
         destination.write_bytes(b"rendered")
-        calls.append((sequence, dict(media_paths), destination))
+        calls.append((sequence, dict(media_paths), destination, {key: Path(value).is_file() for key, value in media_paths.items()}))
         return destination
 
     with patch("creative.render.timeline.render_timeline", side_effect=fake_render):
@@ -49,7 +49,7 @@ def test_recursive_render_materializes_child_video_and_audio_layers(tmp_path):
     rendered_child, rendered_parent = calls
     assert rendered_child[0].id == child.id
     assert rendered_child[0].nested_sequence_refs == []
-    parent_render_sequence, parent_paths, _ = rendered_parent
+    parent_render_sequence, parent_paths, _, available_paths = rendered_parent
     assert parent_render_sequence.nested_sequence_refs == []
     nested_video = next(t for t in parent_render_sequence.tracks if t.name == "Nested video: Inserted child")
     nested_audio = next(t for t in parent_render_sequence.tracks if t.name == "Nested audio: Inserted child")
@@ -57,9 +57,9 @@ def test_recursive_render_materializes_child_video_and_audio_layers(tmp_path):
     audio_clip = nested_audio.clips[0]
     assert (video_clip.position, video_clip.source_in, video_clip.source_out) == (45, 10, 40)
     assert (audio_clip.position, audio_clip.source_in, audio_clip.source_out) == (45, 10, 40)
-    assert parent_paths[video_clip.media_id].is_file()
+    assert available_paths[video_clip.media_id] is True
     assert parent_paths[video_clip.media_id] == parent_paths[audio_clip.media_id]
-    assert not parent.nested_sequence_refs == []  # Original project model is unchanged.
+    assert parent.nested_sequence_refs == [ref]  # Original project model is unchanged.
 
 
 def test_recursive_render_rejects_missing_child_and_cycles(tmp_path):
