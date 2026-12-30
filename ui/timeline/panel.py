@@ -14,7 +14,7 @@ from ui.timeline.canvas import TimelineCanvas
 
 class TimelinePanel(QWidget):
     def __init__(self,media_repository,parent=None):
-        super().__init__(parent); self.media_repository=media_repository; self.project=None; self.sequence=None; self.repository=TimelineRepository(); self.service=None; self.selected_clip_id=None
+        super().__init__(parent); self.media_repository=media_repository; self.project=None; self.sequence=None; self.repository=TimelineRepository(); self.service=None; self.selected_clip_id=None; self.selected_nested_id=None
         root=QVBoxLayout(self); top=QHBoxLayout()
         self.sequence_name=QLabel("No sequence"); self.sequence_choice=QComboBox(); self.sequence_choice.currentIndexChanged.connect(self._select_sequence); self.track_choice=QComboBox(); self.media_choice=QComboBox()
         self.position=QSpinBox(); self.position.setRange(0,10_000_000); self.position.setPrefix("Frame ")
@@ -23,12 +23,12 @@ class TimelinePanel(QWidget):
         self.refresh_media_button=QPushButton("Refresh media"); self.refresh_media_button.clicked.connect(self._refresh_media)
         for w in (self.sequence_name,self.sequence_choice,self.track_choice,self.media_choice,self.position,self.add_track,self.create_child_sequence,self.add_nested_sequence,self.add_clip,self.refresh_media_button): top.addWidget(w)
         root.addLayout(top)
-        self.canvas=TimelineCanvas(); self.canvas.clipActivated.connect(self._canvas_select); self.canvas.clipMoved.connect(self._canvas_move); root.addWidget(self.canvas,2)
+        self.canvas=TimelineCanvas(); self.canvas.clipActivated.connect(self._canvas_select); self.canvas.clipMoved.connect(self._canvas_move); self.canvas.nestedActivated.connect(self._canvas_nested_select); self.canvas.nestedMoved.connect(self._canvas_nested_move); root.addWidget(self.canvas,2)
         split=QSplitter(Qt.Orientation.Vertical); self.track_list=QListWidget(); split.addWidget(self.track_list)
         self.track_list.currentRowChanged.connect(self._select_track)
         self.clip_list=QListWidget(); self.clip_list.setSelectionMode(QListWidget.SelectionMode.ExtendedSelection); self.clip_list.currentRowChanged.connect(self._select_clip); split.addWidget(self.clip_list); root.addWidget(split,1)
         tools=QHBoxLayout()
-        for label,callback in [("Move to frame",self._move),("Trim out",self._trim),("Split",self._split),("Duplicate",self._duplicate),("Delete",self._delete),("Ripple delete",self._ripple_delete),("Slip",self._slip),("Roll boundary",self._roll),("Group selected",self._group),("Keyframe opacity",self._keyframe),("Lock track",self._lock_track),("Mute track",self._mute_track),("Toggle visibility",self._visibility),("Toggle solo",self._solo_track),("Undo",self._undo),("Redo",self._redo),("Add marker",self._marker),("Validate",self._validate),("Compile IR",self._compile),("Clip opacity",self._set_clip_opacity),("Clip transform",self._set_clip_transform),("Track up",lambda:self._move_track(-1)),("Track down",lambda:self._move_track(1)),("Export MP4",self._export)]:
+        for label,callback in [("Move to frame",self._move),("Trim out",self._trim),("Split",self._split),("Duplicate",self._duplicate),("Delete",self._delete),("Move nested",self._move_nested),("Trim nested",self._trim_nested),("Delete nested",self._delete_nested),("Ripple delete",self._ripple_delete),("Slip",self._slip),("Roll boundary",self._roll),("Group selected",self._group),("Keyframe opacity",self._keyframe),("Lock track",self._lock_track),("Mute track",self._mute_track),("Toggle visibility",self._visibility),("Toggle solo",self._solo_track),("Undo",self._undo),("Redo",self._redo),("Add marker",self._marker),("Validate",self._validate),("Compile IR",self._compile),("Clip opacity",self._set_clip_opacity),("Clip transform",self._set_clip_transform),("Track up",lambda:self._move_track(-1)),("Track down",lambda:self._move_track(1)),("Export MP4",self._export)]:
             b=QPushButton(label); b.clicked.connect(callback); tools.addWidget(b)
         root.addLayout(tools); self.status=QLabel("Create or open a project to begin."); root.addWidget(self.status)
     def set_project(self,project):
@@ -97,6 +97,7 @@ class TimelinePanel(QWidget):
         self.sequence = sequence
         self.active_sequence_id = sequence.id
         self.selected_clip_id = None
+        self.selected_nested_id = None
         self.service = TimelineService(self.sequence, self._on_timeline_changed)
         self.refresh()
 
@@ -156,6 +157,67 @@ class TimelinePanel(QWidget):
             self.status.setText(f"Added {child.name} at frame {position}.")
         except Exception as exc:
             QMessageBox.warning(self, "Cannot add nested sequence", str(exc))
+
+    def _selected_nested(self):
+        if not self.sequence or not self.selected_nested_id:
+            return None
+        return next((item for item in self.sequence.nested_sequence_refs if item.id == self.selected_nested_id), None)
+
+    def _canvas_nested_select(self, reference_id, sequence_id):
+        self.selected_nested_id = reference_id
+        self.selected_clip_id = None
+        reference = self._selected_nested()
+        if reference:
+            self.position.setValue(reference.position)
+            self.status.setText(f"Selected nested sequence: {reference.name} · {reference.duration} frames")
+
+    def _canvas_nested_move(self, reference_id, position):
+        self.selected_nested_id = reference_id
+        self.position.setValue(position)
+        self._move_nested()
+
+    def _move_nested(self):
+        reference = self._selected_nested()
+        if not reference or not self.service:
+            return
+        new_position = self.position.value()
+        if new_position == reference.position:
+            return
+        try:
+            self.service.execute(SnapshotCommand(self.sequence, lambda: setattr(reference, "position", new_position)))
+            self.status.setText(f"Moved {reference.name} to frame {new_position}.")
+        except Exception as exc:
+            QMessageBox.warning(self, "Move nested sequence failed", str(exc))
+
+    def _trim_nested(self):
+        reference = self._selected_nested()
+        if not reference or not self.service:
+            return
+        source_in, ok = QInputDialog.getInt(self, "Trim nested sequence", "Source in frame:", reference.source_in, 0, reference.source_out - 1)
+        if not ok:
+            return
+        source_out, ok = QInputDialog.getInt(self, "Trim nested sequence", "Source out frame:", reference.source_out, source_in + 1, 10_000_000)
+        if not ok:
+            return
+        try:
+            def trim():
+                reference.source_in = source_in
+                reference.source_out = source_out
+            self.service.execute(SnapshotCommand(self.sequence, trim))
+            self.status.setText(f"Trimmed {reference.name} to {source_out - source_in} frames.")
+        except Exception as exc:
+            QMessageBox.warning(self, "Trim nested sequence failed", str(exc))
+
+    def _delete_nested(self):
+        reference = self._selected_nested()
+        if not reference or not self.service:
+            return
+        try:
+            self.service.execute(SnapshotCommand(self.sequence, lambda: self.sequence.nested_sequence_refs.remove(reference)))
+            self.selected_nested_id = None
+            self.status.setText(f"Removed nested sequence: {reference.name}")
+        except Exception as exc:
+            QMessageBox.warning(self, "Delete nested sequence failed", str(exc))
 
     def _current_track(self):
         if not self.sequence: return None
