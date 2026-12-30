@@ -7,6 +7,7 @@ import pytest
 from PySide6.QtWidgets import QApplication, QInputDialog
 
 from project.model import Project
+from timeline.commands.base import SnapshotCommand
 from timeline.model.entities import Clip, Sequence, Track
 from timeline.model.nested import NestedSequenceRef
 from timeline.serialization.repository import TimelineRepository
@@ -38,52 +39,56 @@ def nested_panel(app):
         child.id, position=20, source_in=5, source_out=45, name="Child section"
     )
     panel.service.execute(
-        __import__("timeline.commands.base", fromlist=["SnapshotCommand"]).SnapshotCommand(
+        SnapshotCommand(
             panel.sequence,
             lambda: panel.sequence.nested_sequence_refs.append(reference),
         )
     )
-    yield panel, project, child, reference
+    yield panel, project, child, reference.id
     panel.close()
 
 
-def test_qt_canvas_nested_signals_drive_panel_selection_and_move(nested_panel):
-    panel, _, child, reference = nested_panel
+def _reference(panel, reference_id):
+    return next(item for item in panel.sequence.nested_sequence_refs if item.id == reference_id)
 
-    panel.canvas.nestedActivated.emit(reference.id, child.id)
-    assert panel.selected_nested_id == reference.id
+
+def test_qt_canvas_nested_signals_drive_panel_selection_and_move(nested_panel):
+    panel, _, child, reference_id = nested_panel
+
+    panel.canvas.nestedActivated.emit(reference_id, child.id)
+    assert panel.selected_nested_id == reference_id
     assert panel.position.value() == 20
 
-    panel.canvas.nestedMoved.emit(reference.id, 63)
-    assert reference.position == 63
-    assert panel.sequence.duration_frames == 88
+    panel.canvas.nestedMoved.emit(reference_id, 63)
+    assert _reference(panel, reference_id).position == 63
+    assert panel.sequence.duration_frames == 103
 
 
 def test_qt_nested_toolbar_handlers_support_undo_redo(nested_panel, monkeypatch):
-    panel, _, _, reference = nested_panel
-    panel.selected_nested_id = reference.id
+    panel, _, _, reference_id = nested_panel
+    panel.selected_nested_id = reference_id
 
     panel.position.setValue(70)
     panel._move_nested()
-    assert reference.position == 70
+    assert _reference(panel, reference_id).position == 70
     panel._undo()
-    assert reference.position == 20
+    assert _reference(panel, reference_id).position == 20
     panel._redo()
-    assert reference.position == 70
+    assert _reference(panel, reference_id).position == 70
 
     answers = iter([(10, True), (35, True)])
     monkeypatch.setattr(QInputDialog, "getInt", lambda *args, **kwargs: next(answers))
     panel._trim_nested()
-    assert (reference.source_in, reference.source_out) == (10, 35)
+    assert (_reference(panel, reference_id).source_in, _reference(panel, reference_id).source_out) == (10, 35)
     panel._undo()
-    assert (reference.source_in, reference.source_out) == (5, 45)
+    assert (_reference(panel, reference_id).source_in, _reference(panel, reference_id).source_out) == (5, 45)
     panel._redo()
-    assert (reference.source_in, reference.source_out) == (10, 35)
+    assert (_reference(panel, reference_id).source_in, _reference(panel, reference_id).source_out) == (10, 35)
 
     panel._delete_nested()
     assert panel.sequence.nested_sequence_refs == []
     panel._undo()
-    assert panel._selected_nested() is not None
+    assert panel.sequence.nested_sequence_refs[0].id == reference_id
     panel._redo()
     assert panel.sequence.nested_sequence_refs == []
 
