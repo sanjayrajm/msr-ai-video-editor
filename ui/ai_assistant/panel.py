@@ -1,16 +1,19 @@
 """Desktop AI job monitor and explicit edit-plan review panel."""
 from __future__ import annotations
 from pathlib import Path
-from PySide6.QtCore import QTimer
+from PySide6.QtCore import QTimer, QStandardPaths
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget, QInputDialog
 from ai.models import JobState
 from ai.edit_plans.plans import EditPlan
 from ai.orchestrator.manager import AIJobManager
+from ai.history.store import AIHistoryStore
 
 class AIAssistantPanel(QWidget):
     def __init__(self, parent=None, apply_plan_callback=None, asset_provider=None, sequence_provider=None):
         super().__init__(parent)
         self.apply_plan_callback = apply_plan_callback; self.asset_provider = asset_provider; self.sequence_provider = sequence_provider; self.manager = AIJobManager(); self.plans: dict[str, EditPlan] = {}; self.known_asset_ids: set[str] = set()
+        history_root = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation))
+        self.history = AIHistoryStore(history_root / "ai-history.sqlite3")
         root = QVBoxLayout(self)
         root.addWidget(QLabel("<h2>AI Assistant</h2><p>Local-first analysis · review every proposed edit before approval</p>"))
         split = QSplitter(); jobs_widget = QWidget(); jl = QVBoxLayout(jobs_widget); jl.addWidget(QLabel("Analysis jobs"))
@@ -22,6 +25,9 @@ class AIAssistantPanel(QWidget):
         cancel = QPushButton("Cancel selected"); cancel.clicked.connect(self.cancel_selected); job_actions.addWidget(cancel); jl.addLayout(job_actions)
         plans_widget = QWidget(); pl = QVBoxLayout(plans_widget); pl.addWidget(QLabel("Proposed edit plans"))
         self.plan_list = QListWidget(); self.plan_list.currentTextChanged.connect(self._show_plan); pl.addWidget(self.plan_list)
+        for saved_plan in self.history.list_plans():
+            self.plans[saved_plan.id] = saved_plan
+            self.plan_list.addItem(saved_plan.id)
         self.plan_details = QLabel("Select a plan to inspect its source ranges, confidence and explanation."); self.plan_details.setWordWrap(True); pl.addWidget(self.plan_details)
         actions = QHBoxLayout(); approve = QPushButton("Approve plan"); approve.clicked.connect(self.approve_selected); reject = QPushButton("Reject plan"); reject.clicked.connect(self.reject_selected); apply = QPushButton("Apply to timeline"); apply.clicked.connect(self.apply_selected); actions.addWidget(approve); actions.addWidget(reject); actions.addWidget(apply); pl.addLayout(actions)
         split.addWidget(jobs_widget); split.addWidget(plans_widget); root.addWidget(split)
@@ -104,6 +110,7 @@ class AIAssistantPanel(QWidget):
 
     def add_plan(self, plan: EditPlan, known_asset_ids: set[str]) -> None:
         self.plans[plan.id] = plan; self.known_asset_ids = set(known_asset_ids)
+        self.history.save_plan(plan)
         self.plan_list.addItem(plan.id); self.plan_list.setCurrentRow(self.plan_list.count() - 1)
     def _selected_plan(self) -> EditPlan | None:
         item = self.plan_list.currentItem()
@@ -118,7 +125,7 @@ class AIAssistantPanel(QWidget):
     def approve_selected(self) -> None:
         plan = self._selected_plan()
         if not plan: return
-        try: plan.approve(self.known_asset_ids); self._show_plan(plan.id); self.status.setText(f"Plan {plan.id} approved. Timeline application remains a separate explicit action.")
+        try: plan.approve(self.known_asset_ids); self.history.save_plan(plan); self._show_plan(plan.id); self.status.setText(f"Plan {plan.id} approved. Timeline application remains a separate explicit action.")
         except ValueError as exc: QMessageBox.warning(self, "Plan cannot be approved", str(exc))
     def apply_selected(self) -> None:
         plan = self._selected_plan()
@@ -131,10 +138,12 @@ class AIAssistantPanel(QWidget):
     def reject_selected(self) -> None:
         plan = self._selected_plan()
         if not plan: return
-        try: plan.reject(); self._show_plan(plan.id)
+        try: plan.reject(); self.history.save_plan(plan); self._show_plan(plan.id)
         except ValueError as exc: QMessageBox.warning(self, "Plan cannot be rejected", str(exc))
     def refresh_jobs(self) -> None:
         selected_row = self.jobs.currentRow(); snapshots = self.manager.list_jobs(); self.jobs.clear()
+        for snapshot in snapshots:
+            self.history.save_job(snapshot)
         for snap in snapshots:
             summary = f"{snap.name} · {snap.state.value} · {snap.progress:.0%} · {snap.message}"
             if snap.state is JobState.FAILED and snap.error: summary += f" · {snap.error}"
