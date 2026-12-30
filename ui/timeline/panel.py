@@ -193,10 +193,21 @@ class TimelinePanel(QWidget):
         reference = self._selected_nested()
         if not reference or not self.service:
             return
-        source_in, ok = QInputDialog.getInt(self, "Trim nested sequence", "Source in frame:", reference.source_in, 0, reference.source_out - 1)
+        child = self.repository.load_sequence(self.project, reference.sequence_id) if self.project else None
+        maximum = child.duration_frames if child else 0
+        if maximum <= 0:
+            QMessageBox.warning(self, "Trim nested sequence", "The referenced child sequence is unavailable or empty.")
+            return
+        source_in, ok = QInputDialog.getInt(
+            self, "Trim nested sequence", "Source in frame:",
+            reference.source_in, 0, maximum - 1
+        )
         if not ok:
             return
-        source_out, ok = QInputDialog.getInt(self, "Trim nested sequence", "Source out frame:", reference.source_out, source_in + 1, 10_000_000)
+        source_out, ok = QInputDialog.getInt(
+            self, "Trim nested sequence", "Source out frame:",
+            min(reference.source_out, maximum), source_in + 1, maximum
+        )
         if not ok:
             return
         try:
@@ -228,6 +239,7 @@ class TimelinePanel(QWidget):
         if not track or not self.selected_clip_id: return None
         return next((c for c in track.clips if c.id==self.selected_clip_id),None)
     def _canvas_select(self,track_id,clip_id):
+        self.selected_nested_id = None
         index=self.track_choice.findData(track_id)
         if index>=0: self.track_choice.setCurrentIndex(index)
         self.selected_clip_id=clip_id
@@ -240,6 +252,7 @@ class TimelinePanel(QWidget):
     def _select_track(self,row):
         if row>=0 and row<self.track_choice.count(): self.track_choice.setCurrentIndex(row); self.selected_clip_id=None; self.refresh()
     def _select_clip(self,row):
+        self.selected_nested_id = None
         track=self._current_track()
         if track and 0<=row<len(track.clips): self.selected_clip_id=track.clips[row].id; self.position.setValue(track.clips[row].position)
     def _add_track(self):
