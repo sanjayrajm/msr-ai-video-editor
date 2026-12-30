@@ -195,6 +195,8 @@ def clip_panel(app):
 def test_qt_clip_split_duplicate_and_delete_handlers_support_undo_redo(clip_panel):
     panel, video, first, second = clip_panel
 
+    # The split handler uses the timeline playhead, not the clip midpoint.
+    panel.position.setValue(15)
     panel._split()
     assert len(video.clips) == 3
     split_right = next(clip for clip in video.clips if clip.name == "First clip (split)")
