@@ -3,6 +3,7 @@ from __future__ import annotations
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QWidget,QVBoxLayout,QHBoxLayout,QPushButton,QListWidget,QComboBox,QLabel,QSpinBox,QMessageBox,QInputDialog,QSplitter,QFileDialog
 from timeline.model.entities import Sequence,Track,Clip,Marker
+from timeline.model.nested import NestedSequenceRef
 from timeline.operations.editing import insert_clip,move_clip,trim_clip,split_clip,duplicate_clip,delete_clip,ripple_delete,slip_clip,roll_edit,snap_frame,snapping_points,group_clips,set_keyframe
 from timeline.commands.base import CallableCommand, SnapshotCommand
 from timeline.service import TimelineService
@@ -15,12 +16,12 @@ class TimelinePanel(QWidget):
     def __init__(self,media_repository,parent=None):
         super().__init__(parent); self.media_repository=media_repository; self.project=None; self.sequence=None; self.repository=TimelineRepository(); self.service=None; self.selected_clip_id=None
         root=QVBoxLayout(self); top=QHBoxLayout()
-        self.sequence_name=QLabel("No sequence"); self.track_choice=QComboBox(); self.media_choice=QComboBox()
+        self.sequence_name=QLabel("No sequence"); self.sequence_choice=QComboBox(); self.sequence_choice.currentIndexChanged.connect(self._select_sequence); self.track_choice=QComboBox(); self.media_choice=QComboBox()
         self.position=QSpinBox(); self.position.setRange(0,10_000_000); self.position.setPrefix("Frame ")
-        self.add_track=QPushButton("Add track"); self.add_track.clicked.connect(self._add_track)
+        self.add_track=QPushButton("Add track"); self.add_track.clicked.connect(self._add_track); self.create_child_sequence=QPushButton("Create child sequence"); self.create_child_sequence.clicked.connect(self._create_child_sequence); self.add_nested_sequence=QPushButton("Add nested sequence"); self.add_nested_sequence.clicked.connect(self._add_nested_sequence)
         self.add_clip=QPushButton("Add media"); self.add_clip.clicked.connect(self._add_clip)
         self.refresh_media_button=QPushButton("Refresh media"); self.refresh_media_button.clicked.connect(self._refresh_media)
-        for w in (self.sequence_name,self.track_choice,self.media_choice,self.position,self.add_track,self.add_clip,self.refresh_media_button): top.addWidget(w)
+        for w in (self.sequence_name,self.sequence_choice,self.track_choice,self.media_choice,self.position,self.add_track,self.create_child_sequence,self.add_nested_sequence,self.add_clip,self.refresh_media_button): top.addWidget(w)
         root.addLayout(top)
         self.canvas=TimelineCanvas(); self.canvas.clipActivated.connect(self._canvas_select); self.canvas.clipMoved.connect(self._canvas_move); root.addWidget(self.canvas,2)
         split=QSplitter(Qt.Orientation.Vertical); self.track_list=QListWidget(); split.addWidget(self.track_list)
@@ -36,7 +37,7 @@ class TimelinePanel(QWidget):
             self.sequence=Sequence.create(project.name,project.fps_num,project.fps_den,project.width,project.height)
             self.sequence.tracks=[Track.create("V1","video"),Track.create("A1","audio")]
             self.repository.save(project,self.sequence)
-        self.service=TimelineService(self.sequence,self._on_timeline_changed); self._refresh_media(); self.refresh()
+        self.active_sequence_id=self.sequence.id; self.service=TimelineService(self.sequence,self._on_timeline_changed); self._refresh_media(); self.refresh()
     def _refresh_media(self):
         self.media_choice.clear()
         if not self.project or not self.media_repository: return
@@ -44,12 +45,27 @@ class TimelinePanel(QWidget):
             self.media_choice.addItem(f"{asset.media_type}: {asset.original_path}",asset)
     def _on_timeline_changed(self):
         if self.project and self.sequence:
-            self.repository.save(self.project, self.sequence)
+            primary = self.repository.load(self.project)
+            self.repository.save_sequence(
+                self.project, self.sequence,
+                primary=bool(primary and self.sequence.id == primary.id),
+            )
         self.refresh()
 
     def refresh(self):
         if not self.sequence: return
         self.sequence_name.setText(f"{self.sequence.name} · {self.sequence.fps_num}/{self.sequence.fps_den} fps · {self.sequence.duration_frames} frames")
+        selected_sequence=self.active_sequence_id
+        self.sequence_choice.blockSignals(True); self.sequence_choice.clear()
+        primary=self.repository.load(self.project) if self.project else None
+        if primary: self.sequence_choice.addItem(f"Primary · {primary.name}",primary.id)
+        if self.project:
+            for sequence_id in self.project.sequences:
+                child=self.repository.load_sequence(self.project,sequence_id)
+                if child: self.sequence_choice.addItem(f"Nested · {child.name}",child.id)
+        selected_index=self.sequence_choice.findData(selected_sequence)
+        if selected_index>=0: self.sequence_choice.setCurrentIndex(selected_index)
+        self.sequence_choice.blockSignals(False)
         current_track=self.track_choice.currentData(); self.track_choice.clear(); self.track_list.clear()
         for track in self.sequence.tracks:
             self.track_choice.addItem(f"{track.name} ({track.kind})",track.id); self.track_list.addItem(f"{track.name} · {len(track.clips)} clips {'🔒' if track.locked else ''}")
@@ -64,6 +80,79 @@ class TimelinePanel(QWidget):
         if self.selected_clip_id and track:
             for i,c in enumerate(track.clips):
                 if c.id==self.selected_clip_id: self.clip_list.setCurrentRow(i); break
+
+    def _select_sequence(self, index):
+        if index < 0 or not self.project:
+            return
+        sequence_id = self.sequence_choice.itemData(index)
+        if not sequence_id or sequence_id == getattr(self, "active_sequence_id", None):
+            return
+        sequence = self.repository.load_sequence(self.project, sequence_id)
+        if sequence is None:
+            return
+        self.sequence = sequence
+        self.active_sequence_id = sequence.id
+        self.selected_clip_id = None
+        self.service = TimelineService(self.sequence, self._on_timeline_changed)
+        self.refresh()
+
+    def _create_child_sequence(self):
+        if not self.project or not self.sequence:
+            return
+        name, ok = QInputDialog.getText(self, "Create child sequence", "Sequence name:")
+        if not ok or not name.strip():
+            return
+        child = Sequence.create(
+            name.strip(), self.sequence.fps_num, self.sequence.fps_den,
+            self.sequence.width, self.sequence.height,
+        )
+        child.tracks = [Track.create("V1", "video"), Track.create("A1", "audio")]
+        self.repository.save_sequence(self.project, child)
+        self.status.setText(f"Created nested sequence: {child.name}")
+        self.refresh()
+
+    def _add_nested_sequence(self):
+        if not self.project or not self.sequence:
+            return
+        children = []
+        labels = []
+        for sequence_id in self.project.sequences:
+            child = self.repository.load_sequence(self.project, sequence_id)
+            if child and child.id != self.sequence.id:
+                children.append(child)
+                labels.append(child.name)
+        if not children:
+            QMessageBox.information(self, "Nested sequence", "Create a child sequence first.")
+            return
+        choice, ok = QInputDialog.getItem(self, "Add nested sequence", "Child sequence:", labels, 0, False)
+        if not ok:
+            return
+        child = children[labels.index(choice)]
+        maximum = child.duration_frames
+        if maximum <= 0:
+            QMessageBox.warning(self, "Nested sequence", "Add clips to the child sequence before nesting it.")
+            return
+        source_in, ok = QInputDialog.getInt(self, "Nested source range", "Source in frame:", 0, 0, maximum - 1)
+        if not ok:
+            return
+        source_out, ok = QInputDialog.getInt(self, "Nested source range", "Source out frame:", maximum, source_in + 1, maximum)
+        if not ok:
+            return
+        position, ok = QInputDialog.getInt(self, "Nested placement", "Parent timeline position:", self.sequence.duration_frames, 0, 10_000_000)
+        if not ok:
+            return
+        reference = NestedSequenceRef(
+            child.id, position=position, source_in=source_in,
+            source_out=source_out, name=child.name,
+        )
+        try:
+            self.service.execute(SnapshotCommand(
+                self.sequence, lambda: self.sequence.nested_sequence_refs.append(reference)
+            ))
+            self.status.setText(f"Added {child.name} at frame {position}.")
+        except Exception as exc:
+            QMessageBox.warning(self, "Cannot add nested sequence", str(exc))
+
     def _current_track(self):
         if not self.sequence: return None
         track_id=self.track_choice.currentData()
@@ -330,7 +419,7 @@ class TimelinePanel(QWidget):
         if not destination.lower().endswith(".mp4"):
             destination += ".mp4"
         try:
-            from creative.render import render_timeline
+            from creative.render import render_timeline_recursive
             assets = self.media_repository.list_for_project(self.project.id)
             media_paths = {asset.id: asset.original_path for asset in assets}
             audio_panel=getattr(self.window(),"audio_studio_panel",None)
@@ -341,7 +430,8 @@ class TimelinePanel(QWidget):
                             raise RuntimeError("Audio Studio catalog is unavailable for SFX export")
                         record=audio_panel.catalog.assets.get(clip.media_id)
                         media_paths[clip.media_id]=str((audio_panel.catalog.assets.directory/record.relative_path).resolve(strict=True))
-            result = render_timeline(self.sequence, media_paths, destination)
+            sequence_lookup = self.repository.load_sequence_lookup(self.project)
+            result = render_timeline_recursive(self.sequence, sequence_lookup, media_paths, destination)
             self.status.setText(f"Timeline export complete: {result}")
             QMessageBox.information(self, "Export complete", f"Video saved to:\n{result}")
         except Exception as exc:
