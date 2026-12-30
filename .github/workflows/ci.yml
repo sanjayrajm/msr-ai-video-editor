@@ -22,7 +22,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes ffmpeg
+          sudo apt-get install --yes ffmpeg libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
       - name: Install FFmpeg for real-render integration tests (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
