@@ -43,13 +43,17 @@ class TimelinePanel(QWidget):
         if not self.project or not self.media_repository: return
         for asset in self.media_repository.list_for_project(self.project.id):
             self.media_choice.addItem(f"{asset.media_type}: {asset.original_path}",asset)
+    def _save_active_sequence(self):
+        if not self.project or not self.sequence:
+            return
+        primary = self.repository.load(self.project)
+        self.repository.save_sequence(
+            self.project, self.sequence,
+            primary=bool(primary and self.sequence.id == primary.id),
+        )
+
     def _on_timeline_changed(self):
-        if self.project and self.sequence:
-            primary = self.repository.load(self.project)
-            self.repository.save_sequence(
-                self.project, self.sequence,
-                primary=bool(primary and self.sequence.id == primary.id),
-            )
+        self._save_active_sequence()
         self.refresh()
 
     def refresh(self):
