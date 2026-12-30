@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import os
+from fractions import Fraction
 import tempfile
 from pathlib import Path
 from typing import Callable, Mapping
@@ -417,17 +418,58 @@ def render_timeline_recursive(
                     f"Nested sequence range for {ref.name} exceeds child sequence duration"
                 )
             child_path = temp_root / f"nested-{current.id}-{ref.id}.mp4"
-            parent_fps = current.fps_num / current.fps_den
-            child_fps = child.fps_num / child.fps_den
+            parent_rate = current.frame_rate
+            child_rate = child.frame_rate
+            parent_fps = float(parent_rate)
+            child_fps = float(child_rate)
             if not math.isfinite(parent_fps) or parent_fps <= 0 or not math.isfinite(child_fps) or child_fps <= 0:
                 raise CreativeRenderError("Nested sequence frame rates must be positive")
-            if current.fps_num * child.fps_den != child.fps_num * current.fps_den:
-                raise CreativeRenderError(
-                    "Nested sequence rendering currently requires matching parent and child frame rates"
-                )
             render_node(child, child_path, next_ancestry, temp_root)
-            source_start = ref.source_in
-            source_end = ref.source_out
+
+            # render_timeline and render_multilayer_timeline interpret clip source
+            # frames in the parent sequence's frame domain. When the child has a
+            # different rate, first conform its rendered media to the parent rate,
+            # then map both source-range boundaries using exact rational arithmetic.
+            if parent_rate != child_rate:
+                conformed_path = temp_root / f"nested-conformed-{current.id}-{ref.id}.mp4"
+                fd, temp_name = tempfile.mkstemp(
+                    prefix=f".{conformed_path.stem}-", suffix=conformed_path.suffix,
+                    dir=conformed_path.parent,
+                )
+                os.close(fd)
+                temporary = Path(temp_name)
+                try:
+                    rate_filter = f"fps={parent_rate.numerator}/{parent_rate.denominator}"
+                    conform_args = [
+                        str(executable), "-hide_banner", "-nostdin", "-y",
+                        "-i", str(child_path), "-map", "0:v:0", "-map", "0:a?",
+                        "-vf", rate_filter, "-vsync", "cfr",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
+                        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+                        "-ar", "48000", "-movflags", "+faststart", str(temporary),
+                    ]
+                    _run_atomic(
+                        conform_args, temporary, conformed_path, cancel,
+                        f"Could not conform nested sequence {ref.name} from {child_rate} to {parent_rate} fps",
+                    )
+                except Exception:
+                    temporary.unlink(missing_ok=True)
+                    raise
+
+                ratio = parent_rate / child_rate
+                source_start = (ref.source_in * ratio.numerator) // ratio.denominator
+                source_end = (
+                    ref.source_out * ratio.numerator + ratio.denominator - 1
+                ) // ratio.denominator
+                if source_end <= source_start:
+                    raise CreativeRenderError(
+                        f"Nested sequence range for {ref.name} is shorter than one parent frame"
+                    )
+                child_path = conformed_path
+            else:
+                source_start = ref.source_in
+                source_end = ref.source_out
+
             media_id = f"__nested_{ref.id}"
             working_paths[media_id] = child_path
 
