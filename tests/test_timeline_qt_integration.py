@@ -169,3 +169,58 @@ def test_qt_track_reorder_toolbar_action_supports_undo_redo(nested_panel):
     panel._redo()
     assert panel.sequence.tracks == [second, first]
 
+@pytest.fixture
+def clip_panel(app):
+    project = Project.create("Qt clip editing")
+    repository = TimelineRepository()
+    sequence = Sequence.create("Clip editing")
+    video = Track.create("V1", "video")
+    first = Clip.create("media-1", 0, 0, 30, "First clip")
+    second = Clip.create("media-2", 30, 0, 30, "Second clip")
+    video.clips.extend([first, second])
+    sequence.tracks = [video, Track.create("A1", "audio")]
+    repository.save(project, sequence)
+
+    panel = TimelinePanel(None)
+    panel.set_project(project)
+    panel.track_choice.setCurrentIndex(panel.track_choice.findData(video.id))
+    panel.selected_clip_id = first.id
+    panel.position.setValue(15)
+    panel.show()
+    app.processEvents()
+    yield panel, video, first, second
+    panel.close()
+
+
+def test_qt_clip_split_duplicate_and_delete_handlers_support_undo_redo(clip_panel):
+    panel, video, first, second = clip_panel
+
+    panel._split()
+    assert len(video.clips) == 3
+    split_right = next(clip for clip in video.clips if clip.name == "First clip (split)")
+    assert (first.source_in, first.source_out, split_right.position, split_right.source_in) == (0, 15, 15, 15)
+    panel._undo()
+    assert len(video.clips) == 2
+    assert first.source_out == 30
+    panel._redo()
+    assert len(video.clips) == 3
+    assert first.source_out == 15
+
+    panel.selected_clip_id = first.id
+    panel._duplicate()
+    assert len(video.clips) == 4
+    duplicate = next(clip for clip in video.clips if clip.name == "First clip copy")
+    assert duplicate.position == 15
+    panel._undo()
+    assert len(video.clips) == 3
+    panel._redo()
+    assert len(video.clips) == 4
+
+    panel.selected_clip_id = second.id
+    panel._delete()
+    assert second not in video.clips
+    panel._undo()
+    assert any(clip.id == second.id for clip in video.clips)
+    panel._redo()
+    assert all(clip.id != second.id for clip in video.clips)
+
