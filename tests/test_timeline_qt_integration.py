@@ -122,3 +122,50 @@ def test_qt_sequence_selector_switches_active_child_sequence(nested_panel):
     panel.sequence_choice.setCurrentIndex(child_index)
     assert panel.sequence.id == child.id
     assert panel.active_sequence_id == child.id
+
+def test_qt_track_state_toolbar_actions_support_undo_redo(nested_panel):
+    panel, _, _, _ = nested_panel
+    track = panel.sequence.tracks[0]
+    panel.track_choice.setCurrentIndex(panel.track_choice.findData(track.id))
+
+    panel._lock_track()
+    assert track.locked is True
+    panel._undo()
+    assert track.locked is False
+    panel._redo()
+    assert track.locked is True
+
+    panel._mute_track()
+    assert track.muted is True
+    panel._undo()
+    assert track.muted is False
+    panel._redo()
+    assert track.muted is True
+
+    panel._visibility()
+    assert track.visible is False
+    panel._undo()
+    assert track.visible is True
+    panel._redo()
+    assert track.visible is False
+
+    panel._solo_track()
+    assert track.solo is True
+    panel._undo()
+    assert track.solo is False
+    panel._redo()
+    assert track.solo is True
+
+
+def test_qt_track_reorder_toolbar_action_supports_undo_redo(nested_panel):
+    panel, _, _, _ = nested_panel
+    first, second = panel.sequence.tracks
+    panel.track_choice.setCurrentIndex(panel.track_choice.findData(first.id))
+
+    panel._move_track(1)
+    assert panel.sequence.tracks == [second, first]
+    panel._undo()
+    assert panel.sequence.tracks == [first, second]
+    panel._redo()
+    assert panel.sequence.tracks == [second, first]
+
