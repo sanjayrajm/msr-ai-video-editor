@@ -65,3 +65,31 @@ def test_undo_and_redo_handlers_delegate_to_timeline_service():
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
         }
         assert name.removeprefix("_") in calls
+
+
+
+def test_nested_sequence_ui_actions_are_wired_and_persist_active_sequence():
+    panel_class = _panel_class()
+    methods = {
+        node.name: node for node in panel_class.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+    source = Path(__file__).resolve().parents[1] / "ui" / "timeline" / "panel.py"
+    text = source.read_text(encoding="utf-8")
+
+    assert "_create_child_sequence" in methods
+    assert "_add_nested_sequence" in methods
+    assert "_select_sequence" in methods
+    assert "_save_active_sequence" in methods
+    assert "Create child sequence" in text
+    assert "Add nested sequence" in text
+    assert "render_timeline_recursive" in text
+
+    for name in ("_create_child_sequence", "_add_nested_sequence", "_select_sequence"):
+        assert name in text
+    save_calls = {
+        node.func.attr
+        for node in ast.walk(methods["_save_active_sequence"])
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+    }
+    assert "save_sequence" in save_calls
