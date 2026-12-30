@@ -4,6 +4,8 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QInputDialog
 
 from project.model import Project
@@ -44,6 +46,9 @@ def nested_panel(app):
             lambda: panel.sequence.nested_sequence_refs.append(reference),
         )
     )
+    panel.show()
+    panel.canvas.view.resize(900, 300)
+    app.processEvents()
     yield panel, project, child, reference.id
     panel.close()
 
@@ -91,6 +96,26 @@ def test_qt_nested_toolbar_handlers_support_undo_redo(nested_panel, monkeypatch)
     assert panel.sequence.nested_sequence_refs[0].id == reference_id
     panel._redo()
     assert panel.sequence.nested_sequence_refs == []
+
+
+def test_qt_mouse_drag_moves_nested_block(nested_panel, app):
+    panel, _, _, reference_id = nested_panel
+    view = panel.canvas.view
+    view.show()
+    app.processEvents()
+
+    item = next(
+        candidate for candidate in view.scene.items()
+        if candidate.data(2) == "nested" and candidate.data(0) == reference_id
+    )
+    start = view.mapFromScene(item.sceneBoundingRect().center())
+    destination = QPoint(start.x() + 90, start.y())
+
+    QTest.mousePress(view.viewport(), Qt.MouseButton.LeftButton, pos=start)
+    QTest.mouseRelease(view.viewport(), Qt.MouseButton.LeftButton, pos=destination)
+    app.processEvents()
+
+    assert _reference(panel, reference_id).position == 50
 
 
 def test_qt_sequence_selector_switches_active_child_sequence(nested_panel):
