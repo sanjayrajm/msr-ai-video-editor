@@ -93,3 +93,26 @@ def test_nested_sequence_ui_actions_are_wired_and_persist_active_sequence():
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
     }
     assert "save_sequence" in save_calls
+
+
+
+def test_nested_sequence_canvas_and_edit_actions_are_wired():
+    root = Path(__file__).resolve().parents[1]
+    canvas_source = (root / "ui" / "timeline" / "canvas.py").read_text(encoding="utf-8")
+    panel_source = (root / "ui" / "timeline" / "panel.py").read_text(encoding="utf-8")
+    panel_class = _panel_class()
+    methods = {
+        node.name for node in panel_class.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+
+    assert "nested_sequence_refs" in canvas_source
+    assert "nestedActivated" in canvas_source
+    assert "nestedMoved" in canvas_source
+    for name in ("_canvas_nested_select", "_canvas_nested_move", "_move_nested", "_trim_nested", "_delete_nested"):
+        assert name in methods
+    for label in ("Move nested", "Trim nested", "Delete nested"):
+        assert label in panel_source
+    for name in ("_move_nested", "_trim_nested", "_delete_nested"):
+        method = next(node for node in panel_class.body if isinstance(node, ast.FunctionDef) and node.name == name)
+        assert any(isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "SnapshotCommand" for node in ast.walk(method))
