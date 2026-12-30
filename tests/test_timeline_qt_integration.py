@@ -184,10 +184,13 @@ def clip_panel(app):
     panel = TimelinePanel(None)
     panel.set_project(project)
     panel.track_choice.setCurrentIndex(panel.track_choice.findData(video.id))
-    panel.selected_clip_id = first.id
-    panel.position.setValue(15)
     panel.show()
     app.processEvents()
+    # Showing the widget can trigger Qt selection signals; establish the exact
+    # clip and playhead after the UI has finished initializing.
+    panel.selected_clip_id = first.id
+    panel.position.setValue(15)
+    assert panel._selected_clip() is first
     yield panel, video, first, second
     panel.close()
 
