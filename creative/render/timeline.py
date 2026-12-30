@@ -443,7 +443,7 @@ def render_timeline_recursive(
                     conform_args = [
                         str(executable), "-hide_banner", "-nostdin", "-y",
                         "-i", str(child_path), "-map", "0:v:0", "-map", "0:a?",
-                        "-vf", rate_filter, "-vsync", "cfr",
+                        "-vf", rate_filter, "-fps_mode", "cfr",
                         "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
                         "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
                         "-ar", "48000", "-movflags", "+faststart", str(temporary),
