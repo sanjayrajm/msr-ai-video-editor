@@ -90,7 +90,7 @@ def test_recursive_render_rejects_missing_child_and_cycles(tmp_path):
     render.assert_not_called()
 
 
-def test_recursive_render_rejects_mismatched_frame_rates(tmp_path):
+def test_recursive_render_conforms_mismatched_frame_rates(tmp_path):
     parent = _sequence("Parent", "parent-media")
     child = _sequence("Child", "child-media")
     child.fps_num = 24
@@ -99,11 +99,29 @@ def test_recursive_render_rejects_mismatched_frame_rates(tmp_path):
     )
     media = tmp_path / "source.mp4"
     media.write_bytes(b"source")
-    with patch("creative.render.timeline.render_timeline") as render:
-        with pytest.raises(CreativeRenderError, match="matching parent and child frame rates"):
+    calls = []
+
+    def fake_render(sequence, media_paths, destination, **kwargs):
+        destination = Path(destination)
+        destination.write_bytes(b"rendered")
+        return destination
+
+    def fake_atomic(args, temporary, target, cancel, failure_message):
+        calls.append(args)
+        temporary.write_bytes(b"conformed")
+        import os
+        os.replace(temporary, target)
+        return target
+
+    with patch("creative.render.timeline.render_timeline", side_effect=fake_render):
+        with patch("creative.render.timeline._run_atomic", side_effect=fake_atomic):
             render_timeline_recursive(
                 parent, {child.id: child},
                 {"parent-media": media, "child-media": media},
                 tmp_path / "fps.mp4", ffmpeg="ffmpeg",
             )
-    render.assert_not_called()
+
+    assert len(calls) == 1
+    assert "fps=30/1" in calls[0]
+    assert "-fps_mode" in calls[0]
+    assert "-vsync" not in calls[0]
