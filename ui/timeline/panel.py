@@ -287,13 +287,16 @@ class TimelinePanel(QWidget):
         track=self._current_track(); clip=self._selected_clip()
         if not track or not clip: return
         frame=self.position.value()
+        original_source_out = clip.source_out
         right=None
         def do():
             nonlocal right
             right=split_clip(track,clip.id,frame)
         def undo():
             if right:
-                track.clips.remove(right); clip.source_out=clip.source_in+(frame-clip.position)
+                if right in track.clips:
+                    track.clips.remove(right)
+                clip.source_out = original_source_out
         try: self.service.execute(CallableCommand(do,undo))
         except Exception as exc: QMessageBox.warning(self,"Split failed",str(exc))
     def _duplicate(self):
