@@ -183,6 +183,11 @@ def clip_panel(app):
 
     panel = TimelinePanel(None)
     panel.set_project(project)
+    # TimelinePanel loads a deserialized sequence from the repository. Use the
+    # live model objects owned by the panel, not the pre-save fixture objects.
+    video = next(track for track in panel.sequence.tracks if track.id == video.id)
+    first = next(clip for clip in video.clips if clip.id == first.id)
+    second = next(clip for clip in video.clips if clip.id == second.id)
     panel.track_choice.setCurrentIndex(panel.track_choice.findData(video.id))
     panel.show()
     app.processEvents()
@@ -190,7 +195,7 @@ def clip_panel(app):
     # clip and playhead after the UI has finished initializing.
     panel.selected_clip_id = first.id
     panel.position.setValue(15)
-    assert panel._selected_clip() is first
+    assert panel._selected_clip().id == first.id
     yield panel, video, first, second
     panel.close()
 
