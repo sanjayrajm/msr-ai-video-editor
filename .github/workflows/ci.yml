@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, feature/multilayer-compositing-settings]
   pull_request:
-    branches: [main, feature/timeline-render-pipeline]
+    branches: [main, feature/timeline-render-pipeline, phase-03-complete-timeline-engine]
 jobs:
   tests:
     strategy:
@@ -18,14 +18,18 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
-      - name: Install FFmpeg for real-render integration tests
+      - name: Install FFmpeg for real-render integration tests (Linux)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install --yes ffmpeg
+          sudo apt-get install --yes ffmpeg libegl1 libgl1 libxkbcommon-x11-0 libxcb-cursor0
+      - name: Install FFmpeg for real-render integration tests (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: choco install ffmpeg --yes --no-progress
       - name: Install dependencies
         run: python -m pip install -e ".[dev]"
       - name: Compile all Python modules
         run: python -m compileall -q ai app core media project storage system timeline ui
-      - name: Run test suite
-        run: python -m pytest -q
+      - name: Run test suite with per-test timeout
+        run: python -m pytest -vv --durations=20 --timeout=300

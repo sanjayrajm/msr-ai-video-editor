@@ -5,6 +5,8 @@ from fractions import Fraction
 from typing import Any
 import uuid
 
+from timeline.model.nested import NestedSequenceRef
+
 TIMELINE_SCHEMA_VERSION=1
 
 def new_id() -> str: return str(uuid.uuid4())
@@ -80,10 +82,14 @@ class Sequence:
     transitions: list[Transition]=field(default_factory=list)
     nested_sequences: list[dict[str,Any]]=field(default_factory=list)
     schema_version: int=TIMELINE_SCHEMA_VERSION
+    nested_sequence_refs: list[NestedSequenceRef]=field(default_factory=list)
     @property
     def frame_rate(self) -> Fraction: return Fraction(self.fps_num,self.fps_den)
     @property
-    def duration_frames(self) -> int: return max((clip.end for track in self.tracks for clip in track.clips),default=0)
+    def duration_frames(self) -> int:
+        clip_end=max((clip.end for track in self.tracks for clip in track.clips),default=0)
+        nested_end=max((item.end for item in self.nested_sequence_refs if item.enabled),default=0)
+        return max(clip_end,nested_end)
     @classmethod
     def create(cls,name: str,fps_num: int=30,fps_den: int=1,width: int=1920,height: int=1080) -> "Sequence":
         if fps_num<=0 or fps_den<=0 or width<=0 or height<=0: raise ValueError("Invalid sequence settings")
@@ -98,4 +104,5 @@ class Sequence:
             for c in raw.get("clips",[]):
                 c=dict(c); c["volume"]=[Keyframe(**x) for x in c.get("volume",[])]; c["opacity"]=[Keyframe(**x) for x in c.get("opacity",[])]; c.setdefault("creative_settings", {}); clips.append(Clip(**c))
             tracks.append(Track(id=raw["id"],name=raw["name"],kind=raw["kind"],clips=clips,muted=raw.get("muted",False),solo=raw.get("solo",False),visible=raw.get("visible",True),locked=raw.get("locked",False)))
-        return cls(id=data["id"],name=data["name"],fps_num=data["fps_num"],fps_den=data["fps_den"],width=data["width"],height=data["height"],tracks=tracks,markers=[Marker(**m) for m in data.get("markers",[])],transitions=[Transition(**t) for t in data.get("transitions",[])],nested_sequences=data.get("nested_sequences",[]),schema_version=data["schema_version"])
+        nested_refs=[NestedSequenceRef.from_dict(item) for item in data.get("nested_sequence_refs",[])]
+        return cls(id=data["id"],name=data["name"],fps_num=data["fps_num"],fps_den=data["fps_den"],width=data["width"],height=data["height"],tracks=tracks,markers=[Marker(**m) for m in data.get("markers",[])],transitions=[Transition(**t) for t in data.get("transitions",[])],nested_sequences=data.get("nested_sequences",[]),schema_version=data["schema_version"],nested_sequence_refs=nested_refs)

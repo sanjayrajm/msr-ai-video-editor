@@ -27,6 +27,7 @@ class Project:
     height: int = 1080
     media: list[dict[str, Any]] = field(default_factory=list)
     timeline: dict[str, Any] = field(default_factory=dict)
+    sequences: dict[str, dict[str, Any]] = field(default_factory=dict)
     creative_settings: dict[str, Any] = field(default_factory=dict)
     schema_version: int = PROJECT_SCHEMA_VERSION
 
@@ -59,6 +60,9 @@ class Project:
                     f"Unsupported project schema version {version}; "
                     f"this application supports version {PROJECT_SCHEMA_VERSION}."
                 )
+            raw.setdefault("sequences", {})
+            if not isinstance(raw["sequences"], dict):
+                raise ValueError("Project manifest contains invalid sequence registry.")
             if "creative_settings" not in raw:
                 raw["creative_settings"] = {}
             if not isinstance(raw["creative_settings"], dict):

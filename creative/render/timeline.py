@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 import os
+from fractions import Fraction
 import tempfile
 from pathlib import Path
 from typing import Callable, Mapping
@@ -18,7 +19,7 @@ from creative.lut.cube import load_cube
 from creative.render.effects_transitions import build_effect_filter
 from creative.render.ffmpeg import CreativeRenderError, _run_atomic, _escape_filter_path
 from creative.titles.models import TitleOverlay
-from timeline.model.entities import Sequence
+from timeline.model.entities import Clip, Sequence, Track
 from timeline.validation.validator import TimelineValidator
 
 
@@ -349,3 +350,152 @@ def render_timeline(
     except Exception:
         temporary.unlink(missing_ok=True)
         raise
+
+
+
+def render_timeline_recursive(
+    sequence: Sequence,
+    sequence_lookup: Mapping[str, Sequence],
+    media_paths: Mapping[str, str | Path],
+    destination: str | Path,
+    *,
+    effects_by_clip: Mapping[str, list] | None = None,
+    titles: list[TitleOverlay] | None = None,
+    color_correction: ColorCorrection | None = None,
+    lut_path: str | Path | None = None,
+    cancel: Callable[[], bool] | None = None,
+    ffmpeg: str | None = None,
+    video_codec: str = "libx264",
+    crf: int = 18,
+    preset: str = "medium",
+) -> Path:
+    """Render nested sequence references recursively as real FFmpeg media layers.
+
+    Child sequences are rendered to temporary MP4 files first. Each enabled
+    reference is then represented as a video layer and an audio clip in the
+    parent render, preserving its parent-timeline placement and source range.
+    Child output is temporary; source project data and media are never changed.
+    """
+    import copy
+    import shutil
+
+    if not isinstance(sequence, Sequence):
+        raise CreativeRenderError("A valid Sequence is required")
+    executable = ffmpeg or shutil.which("ffmpeg")
+    if not executable:
+        raise CreativeRenderError("FFmpeg was not found on PATH")
+
+    def render_node(current: Sequence, target: Path, ancestry: tuple[str, ...], temp_root: Path) -> Path:
+        if current.id in ancestry:
+            chain = " -> ".join((*ancestry, current.id))
+            raise CreativeRenderError(f"Circular nested sequence reference: {chain}")
+        issues = TimelineValidator().validate(current, set(media_paths))
+        if issues:
+            raise CreativeRenderError(
+                "Timeline validation failed: " + "; ".join(item.message for item in issues)
+            )
+        next_ancestry = (*ancestry, current.id)
+        working = copy.deepcopy(current)
+        working.nested_sequence_refs = []
+        working_paths = dict(media_paths)
+        for index, ref in enumerate(current.nested_sequence_refs):
+            if not ref.enabled:
+                continue
+            if ref.sequence_id in next_ancestry:
+                chain = " -> ".join((*next_ancestry, ref.sequence_id))
+                raise CreativeRenderError(f"Circular nested sequence reference: {chain}")
+            child = sequence_lookup.get(ref.sequence_id)
+            if child is None:
+                raise CreativeRenderError(
+                    f"Nested sequence {ref.sequence_id} referenced by {current.name} was not found"
+                )
+            if child.id != ref.sequence_id:
+                raise CreativeRenderError(
+                    f"Nested sequence lookup key {ref.sequence_id} does not match child ID {child.id}"
+                )
+            if ref.source_out > child.duration_frames:
+                raise CreativeRenderError(
+                    f"Nested sequence range for {ref.name} exceeds child sequence duration"
+                )
+            child_path = temp_root / f"nested-{current.id}-{ref.id}.mp4"
+            parent_rate = current.frame_rate
+            child_rate = child.frame_rate
+            parent_fps = float(parent_rate)
+            child_fps = float(child_rate)
+            if not math.isfinite(parent_fps) or parent_fps <= 0 or not math.isfinite(child_fps) or child_fps <= 0:
+                raise CreativeRenderError("Nested sequence frame rates must be positive")
+            render_node(child, child_path, next_ancestry, temp_root)
+
+            # render_timeline and render_multilayer_timeline interpret clip source
+            # frames in the parent sequence's frame domain. When the child has a
+            # different rate, first conform its rendered media to the parent rate,
+            # then map both source-range boundaries using exact rational arithmetic.
+            if parent_rate != child_rate:
+                conformed_path = temp_root / f"nested-conformed-{current.id}-{ref.id}.mp4"
+                fd, temp_name = tempfile.mkstemp(
+                    prefix=f".{conformed_path.stem}-", suffix=conformed_path.suffix,
+                    dir=conformed_path.parent,
+                )
+                os.close(fd)
+                temporary = Path(temp_name)
+                try:
+                    rate_filter = f"fps={parent_rate.numerator}/{parent_rate.denominator}"
+                    conform_args = [
+                        str(executable), "-hide_banner", "-nostdin", "-y",
+                        "-i", str(child_path), "-map", "0:v:0", "-map", "0:a?",
+                        "-vf", rate_filter, "-fps_mode", "cfr",
+                        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "18",
+                        "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+                        "-ar", "48000", "-movflags", "+faststart", str(temporary),
+                    ]
+                    _run_atomic(
+                        conform_args, temporary, conformed_path, cancel,
+                        f"Could not conform nested sequence {ref.name} from {child_rate} to {parent_rate} fps",
+                    )
+                except Exception:
+                    temporary.unlink(missing_ok=True)
+                    raise
+
+                ratio = parent_rate / child_rate
+                source_start = (ref.source_in * ratio.numerator) // ratio.denominator
+                source_end = (
+                    ref.source_out * ratio.numerator + ratio.denominator - 1
+                ) // ratio.denominator
+                if source_end <= source_start:
+                    raise CreativeRenderError(
+                        f"Nested sequence range for {ref.name} is shorter than one parent frame"
+                    )
+                child_path = conformed_path
+            else:
+                source_start = ref.source_in
+                source_end = ref.source_out
+
+            media_id = f"__nested_{ref.id}"
+            working_paths[media_id] = child_path
+
+            video_track = Track.create(f"Nested video: {ref.name}", "video")
+            video_track.clips.append(
+                Clip.create(media_id, ref.position, source_start, source_end, ref.name)
+            )
+            working.tracks.append(video_track)
+
+            audio_track = Track.create(f"Nested audio: {ref.name}", "audio")
+            audio_track.clips.append(
+                Clip.create(media_id, ref.position, source_start, source_end, ref.name)
+            )
+            working.tracks.append(audio_track)
+
+        return render_timeline(
+            working, working_paths, target,
+            effects_by_clip=effects_by_clip if current.id == sequence.id else None,
+            titles=titles if current.id == sequence.id else None,
+            color_correction=color_correction if current.id == sequence.id else None,
+            lut_path=lut_path if current.id == sequence.id else None,
+            cancel=cancel, ffmpeg=executable, video_codec=video_codec,
+            crf=crf, preset=preset,
+        )
+
+    final_target = Path(destination).expanduser().resolve()
+    final_target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="msr-nested-render-") as folder:
+        return render_node(sequence, final_target, (), Path(folder))

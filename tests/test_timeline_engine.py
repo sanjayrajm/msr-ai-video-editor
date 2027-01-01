@@ -57,3 +57,56 @@ def test_slip_roll_slide_and_keyframes():
     slide_clip(t,b.id,2); assert b.position==107 and a.source_out==107 and c.source_in==2
     set_keyframe(b,"opacity",3,.5); assert b.opacity[0].value==.5
     group_clips([t],{a.id,b.id},"group-1"); assert a.group_id==b.group_id=="group-1"
+
+
+def test_snapshot_command_and_timeline_service_history_are_transactional():
+    from timeline.commands.base import SnapshotCommand
+    from timeline.service import TimelineService
+    seq, track, clip = setup()
+    changes = []
+    service = TimelineService(seq, lambda: changes.append(True))
+    command = SnapshotCommand(seq, lambda: setattr(seq.tracks[0], "muted", True))
+    service.execute(command)
+    assert seq.tracks[0].muted is True
+    assert service.undo() is True
+    assert seq.tracks[0].muted is False
+    assert service.redo() is True
+    assert seq.tracks[0].muted is True
+    assert len(changes) == 3
+
+
+def test_validator_rejects_duplicate_ids_and_invalid_transition_links():
+    seq, track, clip = setup()
+    other_track = Track.create("V2")
+    duplicate = Clip(clip.id, "media-2", 120, 0, 10, "Duplicate")
+    other_track.clips.append(duplicate)
+    seq.tracks.append(other_track)
+    from timeline.model.entities import Transition
+    seq.transitions.append(Transition("t1", clip.id, "missing", 10, "crossfade"))
+    codes = {issue.code for issue in TimelineValidator().validate(seq)}
+    assert "duplicate_clip_id" in codes
+    assert "missing_transition_clip" in codes
+
+
+def test_validator_checks_keyframe_values_and_interpolation():
+    seq, track, clip = setup()
+    from timeline.model.entities import Keyframe
+    clip.opacity = [Keyframe(5, float("nan"), "unknown")]
+    codes = {issue.code for issue in TimelineValidator().validate(seq)}
+    assert "invalid_keyframe_value" in codes
+    assert "invalid_keyframe_interpolation" in codes
+
+
+def test_snapshot_restore_preserves_references_for_older_commands():
+    from timeline.commands.base import SnapshotCommand
+    from timeline.service import TimelineService
+    seq, track, clip = setup()
+    service = TimelineService(seq)
+    added = Clip.create("media-2", 100, 0, 20, "Later")
+    service.execute(CallableCommand(lambda: insert_clip(track, added), lambda: delete_clip(track, added.id)))
+    service.execute(SnapshotCommand(seq, lambda: setattr(track, "muted", True)))
+    assert seq.tracks[0].muted is True
+    assert service.undo() is True
+    assert seq.tracks[0].muted is False
+    assert service.undo() is True
+    assert all(item.id != added.id for item in seq.tracks[0].clips)
