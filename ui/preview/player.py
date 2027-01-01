@@ -33,6 +33,7 @@ class PreviewPlayer(QWidget):
         self._preview_process.finished.connect(self._preview_finished)
         self._preview_process.errorOccurred.connect(self._preview_error)
         self._preview_position = 0
+        self._preview_was_playing = False
         self._preview_pending = False
 
         root = QVBoxLayout(self)
@@ -87,6 +88,9 @@ class PreviewPlayer(QWidget):
             return
         self._stop_preview_process()
         self._preview_position = self.player.position()
+        self._preview_was_playing = (
+            self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        )
         self._preview_pending = True
         self._preview_dir = QTemporaryDir()
         if not self._preview_dir.isValid():
@@ -102,13 +106,21 @@ class PreviewPlayer(QWidget):
         self._preview_process.start(args[0], args[1:])
 
     def disable_video_look(self) -> None:
+        was_pending = self._preview_pending
+        was_playing = (
+            self._preview_was_playing if was_pending
+            else self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState
+        )
+        position = self._preview_position if was_pending else self.player.position()
         self._stop_preview_process()
         if self._source_path is None:
             return
-        position = self.player.position()
         self.player.setSource(QUrl.fromLocalFile(str(self._source_path)))
         self.player.setPosition(position)
-        self.player.play()
+        if was_playing:
+            self.player.play()
+        else:
+            self.player.pause()
 
     def _stop_preview_process(self) -> None:
         if self._preview_process.state() != QProcess.ProcessState.NotRunning:
@@ -127,7 +139,10 @@ class PreviewPlayer(QWidget):
             return
         self.player.setSource(QUrl.fromLocalFile(str(output)))
         self.player.setPosition(self._preview_position)
-        self.player.play()
+        if self._preview_was_playing:
+            self.player.play()
+        else:
+            self.player.pause()
 
     def _preview_error(self, _error) -> None:
         """Return to the original source when FFmpeg cannot start or continue."""
