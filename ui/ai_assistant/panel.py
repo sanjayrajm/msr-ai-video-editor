@@ -315,9 +315,8 @@ class AIAssistantPanel(QWidget):
                     for segment in segments[:12]
                 ]
                 language = transcript.language or "unknown"
-                asset_label = f"asset_id={transcript.asset_id}; "
                 sections.append(
-                    f"Transcription: {asset_label}language={language}; {len(segments)} segment(s). "
+                    f"Transcription: language={language}; {len(segments)} segment(s). "
                     + ("Transcript excerpts: " + " | ".join(excerpts) if excerpts else "No speech segments.")
                 )
         if not sections:
