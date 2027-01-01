@@ -15,8 +15,9 @@ def build_preview_proxy_args(
 ) -> list[str]:
     """Build a safe FFmpeg command for a disposable, reduced-resolution preview.
 
-    The source is read-only. Audio is omitted to keep preview proxies small; the
-    player can retain the original source audio separately in a future adapter.
+    The source is read-only. The proxy is resized before the shared creative
+    filter chain, matching the export adapters' normalize-then-look ordering.
+    Audio is retained from the original source.
     """
     source_path = Path(source).expanduser().resolve()
     target = Path(destination).expanduser().resolve()
@@ -30,7 +31,7 @@ def build_preview_proxy_args(
     if not executable:
         raise CreativeRenderError("FFmpeg was not found on PATH")
     target.parent.mkdir(parents=True, exist_ok=True)
-    filters = f"{video_filter},scale='min(960,iw)':-2:flags=fast_bilinear"
+    filters = f"scale='min(960,iw)':-2:flags=fast_bilinear,{video_filter}"
     return [
         str(executable), "-hide_banner", "-nostdin", "-y",
         "-i", str(source_path), "-map", "0:v:0", "-map", "0:a?", "-vf", filters,
