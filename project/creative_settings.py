@@ -11,6 +11,8 @@ from PySide6.QtWidgets import QTableWidgetItem
 from creative.lut.cube import load_cube
 from creative.subtitles.formats import SubtitleCue
 from creative.titles.models import TitleOverlay, TitleTemplate
+from creative.audio.project import AudioProject, AudioTrack
+from creative.audio.sfx import SFXPlacement
 
 CREATIVE_SETTINGS_VERSION = 1
 
@@ -74,6 +76,17 @@ def capture_creative_settings(window: Any) -> dict[str, Any]:
             "duration_tenths": int(crossfade.duration_slider.value()),
         },
         "subtitles_titles": {"cues": cue_rows, "titles": titles},
+        "audio_studio": {
+            "project_id": window.audio_studio_panel.project.project_id,
+            "name": window.audio_studio_panel.project.name,
+            "frame_rate_num": window.audio_studio_panel.project.frame_rate_num,
+            "frame_rate_den": window.audio_studio_panel.project.frame_rate_den,
+            "master_gain_db": float(window.audio_studio_panel.master_gain.value()),
+            "target_loudness_lufs": float(window.audio_studio_panel.lufs.value()),
+            "true_peak_db": float(window.audio_studio_panel.true_peak.value()),
+            "placements": [vars(item) for item in window.audio_studio_panel.project.placements],
+            "tracks": [vars(item) for item in window.audio_studio_panel.project.tracks],
+        },
         "thumbnail": {
             "text": thumbnail.text.text(),
             "font_size": int(thumbnail.font_size.value()),
@@ -253,6 +266,26 @@ def restore_creative_settings(window: Any, data: dict[str, Any] | None) -> None:
             f"{title.x:.2f}, {title.y:.2f}",
         )):
             subtitles.title_list.setItem(row, column, QTableWidgetItem(value))
+
+    audio_data = data.get("audio_studio", {})
+    if audio_data:
+        audio_panel = window.audio_studio_panel
+        audio_project = AudioProject(
+            project_id=str(audio_data["project_id"]),
+            name=str(audio_data["name"]),
+            frame_rate_num=int(audio_data["frame_rate_num"]),
+            frame_rate_den=int(audio_data.get("frame_rate_den", 1)),
+            placements=[SFXPlacement(**item) for item in audio_data.get("placements", [])],
+            tracks=[AudioTrack(**item) for item in audio_data.get("tracks", [])],
+            master_gain_db=float(audio_data.get("master_gain_db", 0.0)),
+            target_loudness_lufs=float(audio_data.get("target_loudness_lufs", -16.0)),
+            true_peak_db=float(audio_data.get("true_peak_db", -1.5)),
+        )
+        audio_panel.project = audio_project
+        audio_panel.master_gain.setValue(audio_project.master_gain_db)
+        audio_panel.lufs.setValue(audio_project.target_loudness_lufs)
+        audio_panel.true_peak.setValue(audio_project.true_peak_db)
+        audio_panel.refresh_placements()
 
     thumbnail_data = data.get("thumbnail", {})
     thumbnail = window.thumbnail_panel
