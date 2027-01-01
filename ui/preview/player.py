@@ -93,7 +93,12 @@ class PreviewPlayer(QWidget):
             self._preview_pending = False
             raise RuntimeError("Could not create a temporary preview directory")
         output = Path(self._preview_dir.path()) / "processed-preview.mp4"
-        args = build_preview_proxy_args(self._source_path, output, chain, ffmpeg)
+        try:
+            args = build_preview_proxy_args(self._source_path, output, chain, ffmpeg)
+        except Exception:
+            self._preview_pending = False
+            self._preview_dir = None
+            raise
         self._preview_process.start(args[0], args[1:])
 
     def disable_video_look(self) -> None:
@@ -123,6 +128,11 @@ class PreviewPlayer(QWidget):
         self.player.setSource(QUrl.fromLocalFile(str(output)))
         self.player.setPosition(self._preview_position)
         self.player.play()
+
+    def _preview_error(self, _error) -> None:
+        """Return to the original source when FFmpeg cannot start or continue."""
+        if self._preview_pending:
+            self.disable_video_look()
 
     def _toggle(self) -> None:
         if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
