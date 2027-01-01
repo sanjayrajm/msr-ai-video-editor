@@ -122,7 +122,10 @@ class AIAssistantPanel(QWidget):
         """Restore a previously selected local model only while its folder exists."""
         try:
             saved = json.loads(self.model_config_path.read_text(encoding="utf-8"))
-            model_path = Path(saved.get("path", "")).expanduser().resolve()
+            saved_path = saved.get("path", "")
+            if not isinstance(saved_path, str) or not saved_path.strip():
+                return
+            model_path = Path(saved_path).expanduser().resolve()
             if not model_path.is_dir():
                 return
             model = ModelInfo(
