@@ -16,6 +16,10 @@ def app():
 
 
 def test_ai_panel_registers_and_selects_existing_local_whisper_model(tmp_path, monkeypatch, app):
+    monkeypatch.setattr(
+        "ui.ai_assistant.panel.QStandardPaths.writableLocation",
+        staticmethod(lambda *_args: str(tmp_path / "app-data")),
+    )
     model_dir = tmp_path / "tiny.en"
     model_dir.mkdir()
     monkeypatch.setattr(
@@ -43,7 +47,11 @@ def test_ai_panel_registers_and_selects_existing_local_whisper_model(tmp_path, m
         panel.close()
 
 
-def test_ai_panel_does_not_start_transcription_without_selected_model(monkeypatch, app):
+def test_ai_panel_does_not_start_transcription_without_selected_model(tmp_path, monkeypatch, app):
+    monkeypatch.setattr(
+        "ui.ai_assistant.panel.QStandardPaths.writableLocation",
+        staticmethod(lambda *_args: str(tmp_path / "isolated-app-data")),
+    )
     messages = []
     monkeypatch.setattr(
         QFileDialog,
