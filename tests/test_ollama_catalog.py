@@ -1,5 +1,4 @@
 """Tests for safe local Ollama catalog discovery."""
-import io
 import json
 from urllib.error import URLError
 
