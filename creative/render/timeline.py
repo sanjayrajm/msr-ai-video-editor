@@ -14,8 +14,8 @@ from pathlib import Path
 from typing import Callable, Mapping
 
 from creative.color import ColorCorrection
-from creative.color import build_color_filter
 from creative.lut.cube import load_cube
+from creative.render.settings import build_video_filter_chain
 from creative.render.effects_transitions import build_effect_filter
 from creative.render.ffmpeg import CreativeRenderError, _run_atomic, _escape_filter_path
 from creative.titles.models import TitleOverlay
@@ -235,13 +235,11 @@ def render_timeline(
                     f"scale={width}:{height}:force_original_aspect_ratio=decrease,"
                     f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,format=yuv420p"
                 )
-                effect_chain = build_effect_filter(selected_effects.get(clip.id, []))
-                if effect_chain:
-                    chain += "," + effect_chain
-                if color_correction is not None:
-                    chain += "," + build_color_filter(color_correction)
-                if lut_file is not None:
-                    chain += ",lut3d=file=" + _escape_filter_path(lut_file)
+                look_chain = build_video_filter_chain(
+                    selected_effects.get(clip.id, []), color_correction, lut_file
+                )
+                if look_chain:
+                    chain += "," + look_chain
                 label = f"clip{index}"
                 graph.append(chain + f"[{label}]")
                 segment_labels.append(label)

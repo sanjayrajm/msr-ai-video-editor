@@ -1,3 +1,3 @@
-from .formats import SubtitleCue, parse_srt, export_srt
+from .formats import SubtitleCue, SubtitleStyle, parse_srt, export_srt, parse_ass, export_ass
 
-__all__ = ["SubtitleCue", "parse_srt", "export_srt"]
+__all__ = ["SubtitleCue", "SubtitleStyle", "parse_srt", "export_srt", "parse_ass", "export_ass"]

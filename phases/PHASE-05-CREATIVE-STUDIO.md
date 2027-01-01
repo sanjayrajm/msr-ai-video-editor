@@ -103,7 +103,7 @@ The new **Effects & Transitions** desktop tab can render an ordered effect stack
 
 Two-clip transitions support a hard cut, dissolve, wipe-left and wipe-right. Dissolve and wipe durations are specified in frames and converted using the selected sequence FPS. The renderer uses FFmpeg's `concat` filter for cuts and `xfade` for dissolves/wipes. Both workflows write to a separate destination using the existing temporary-file/atomic-publish helper, and the source video files are not overwritten.
 
-The transition renderer currently retains the first clip's audio stream only; audio crossfading/concatenation, timeline multi-clip render-graph composition, transition softness, GPU acceleration and preview/final-render parity remain follow-up work. The UI asks for the first clip duration because automatic media probing is not yet wired into this panel.
+The transition renderer preserves the first clip's audio by default for backward compatibility and now also exposes explicit `concat` and `crossfade` audio modes. Hard-cut workflows can concatenate both audio streams; dissolve/wipe workflows can crossfade them over the video transition duration. These modes require both source clips to contain audio. Timeline multi-clip render-graph composition, transition softness, GPU acceleration and preview/final-render parity remain follow-up work. The UI asks for the first clip duration because automatic media probing is not yet wired into this panel.
 
 Automated tests cover effect filter ordering, disabled effects, invalid/injected parameters, source preservation, output creation, and all four transition types plus invalid duration/overwrite cases.
 
@@ -113,3 +113,13 @@ Automated tests cover effect filter ordering, disabled effects, invalid/injected
 The Audio Crossfade desktop tab now renders two selected audio files into a separate M4A output. The FFmpeg `acrossfade` filter uses the triangular (`tri`) fade curve for a linear crossfade, with a one-second default duration and a simple adjustable slider from 0.1 to 10 seconds. The rendering helper validates both source paths and settings, uses argument-list invocation (no shell), writes to a sibling temporary file, supports cancellation through the shared render helper, and atomically publishes the output. Source files are never overwritten. Both inputs must contain audio streams; this standalone tool does not yet read or modify timeline clips.
 
 Dedicated tests cover the default and custom durations, linear filter selection, invalid duration values, FFmpeg graph construction, source preservation, missing inputs and overwrite protection.
+
+
+## Shared video-look render contract
+
+The single-track and multi-layer FFmpeg exporters now use one shared video-look compiler. It applies the same ordered effect stack, color-correction settings and optional validated 3D LUT chain, preventing those two export paths from drifting independently. The compiler is also exposed as a stable adapter point for a future processed-preview implementation. Automated tests verify filter ordering, effect-only operation, missing-LUT rejection and invalid color-settings rejection. This does not yet make the Qt playback preview render those effects live; processed preview integration and visual parity checks remain outstanding.
+
+
+## Processed desktop preview
+
+The Qt preview player can now render the shared effect/color/LUT filter chain into a disposable, reduced-resolution FFmpeg proxy without blocking the UI. The proxy is generated asynchronously and preserves the source audio stream. The player can return to the original media at the current playback position, and proxy failures fall back to original playback. Temporary preview files are isolated from source media and removed when the preview is reset or replaced. This first implementation is file-proxy based rather than frame-by-frame GPU processing; preview generation time depends on source duration and machine performance. Automated tests cover safe FFmpeg argument construction, shared-filter inclusion, source preservation, and invalid inputs.

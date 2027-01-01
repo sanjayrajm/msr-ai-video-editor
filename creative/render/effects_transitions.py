@@ -108,11 +108,13 @@ def render_transition(
     video_codec: str = "libx264",
     crf: int = 18,
     preset: str = "medium",
+    audio_mode: str = "first",
 ) -> Path:
     """Render a two-clip cut, dissolve or directional wipe.
 
-    The first clip's audio stream is retained when present. Video uses FFmpeg
-    xfade for non-cut transitions; a cut uses the concat filter.
+    audio_mode='first' preserves legacy behavior. 'concat' joins both audio
+    streams, while 'crossfade' blends them over the video transition duration.
+    The latter two modes require both inputs to contain an audio stream.
     """
     if not isinstance(transition, Transition):
         raise CreativeRenderError("Transition must be a Transition instance")
@@ -126,6 +128,10 @@ def render_transition(
         raise CreativeRenderError("CRF must be between 0 and 51")
     if preset not in {"ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"}:
         raise CreativeRenderError("Unsupported encoding preset")
+    if audio_mode not in {"first", "concat", "crossfade"}:
+        raise CreativeRenderError("Audio mode must be 'first', 'concat' or 'crossfade'")
+    if audio_mode == "crossfade" and transition.transition_type is TransitionType.CUT:
+        raise CreativeRenderError("Audio crossfade requires a non-cut transition")
 
     first = Path(first_source).expanduser().resolve()
     second = Path(second_source).expanduser().resolve()
@@ -165,12 +171,18 @@ def render_transition(
     fd, temp_name = tempfile.mkstemp(prefix=f".{target.stem}-", suffix=target.suffix, dir=target.parent)
     os.close(fd)
     temporary = Path(temp_name)
+    if audio_mode == "concat":
+        graph += ";[0:a:0][1:a:0]concat=n=2:v=0:a=1[a]"
+    elif audio_mode == "crossfade":
+        audio_duration = transition.duration_frames / fps
+        graph += f";[0:a:0][1:a:0]acrossfade=d={audio_duration:.8f}:c1=tri:c2=tri[a]"
     args = [
         str(executable), "-hide_banner", "-nostdin", "-y",
         "-i", str(first), "-i", str(second), "-filter_complex", graph,
-        "-map", "[v]", "-map", "0:a?", "-c:v", video_codec,
-        "-preset", preset, "-crf", str(crf), "-c:a", "aac", "-b:a", "192k",
-        "-movflags", "+faststart", str(temporary),
+        "-map", "[v]",
+        *( ["-map", "[a]"] if audio_mode != "first" else ["-map", "0:a?"] ),
+        "-c:v", video_codec, "-preset", preset, "-crf", str(crf),
+        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(temporary),
     ]
     return _run_atomic(args, temporary, target, cancel,
                        "FFmpeg transition render failed; verify both clips have compatible video formats.")

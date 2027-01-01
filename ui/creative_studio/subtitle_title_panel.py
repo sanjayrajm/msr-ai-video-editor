@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
     QTextEdit, QVBoxLayout, QWidget,
 )
 
-from creative.subtitles.formats import SubtitleCue, export_ass, export_srt, parse_ass, parse_srt
+from creative.subtitles.formats import SubtitleCue, SubtitleStyle, export_ass, export_srt, parse_ass, parse_srt
 from creative.titles.models import TitleOverlay, TitleTemplate
 from creative.render.ffmpeg import render_with_subtitles, render_with_titles
 
@@ -37,8 +37,11 @@ class SubtitleTitlePanel(QWidget):
             button.clicked.connect(callback)
             actions.addWidget(button)
         subtitle_layout.addLayout(actions)
-        self.table = QTableWidget(0, 3)
-        self.table.setHorizontalHeaderLabels(["Start (sec)", "End (sec)", "Subtitle text"])
+        self.table = QTableWidget(0, 11)
+        self.table.setHorizontalHeaderLabels([
+            "Start (sec)", "End (sec)", "Subtitle text", "Font", "Size",
+            "ASS color", "Bold", "Italic", "Align (1-9)", "Outline", "Shadow",
+        ])
         self.table.horizontalHeader().setStretchLastSection(True)
         subtitle_layout.addWidget(self.table)
         root.addWidget(subtitle_group, 3)
@@ -94,21 +97,41 @@ class SubtitleTitlePanel(QWidget):
     def _read_table(self) -> list[SubtitleCue]:
         cues = []
         for row in range(self.table.rowCount()):
-            start_item = self.table.item(row, 0)
-            end_item = self.table.item(row, 1)
-            text_item = self.table.item(row, 2)
-            if not start_item or not end_item or not text_item:
+            values = [self.table.item(row, col) for col in range(11)]
+            if any(item is None for item in values):
                 raise ValueError(f"Subtitle row {row + 1} is incomplete")
-            cues.append(SubtitleCue(round(float(start_item.text()) * 1000),
-                                    round(float(end_item.text()) * 1000), text_item.text()))
+            try:
+                style = SubtitleStyle(
+                    font_name=values[3].text().strip(),
+                    font_size=float(values[4].text()),
+                    primary_color=values[5].text().strip(),
+                    bold=values[6].text().strip().lower() in {"1", "true", "yes", "on"},
+                    italic=values[7].text().strip().lower() in {"1", "true", "yes", "on"},
+                    alignment=int(values[8].text()),
+                    outline=float(values[9].text()),
+                    shadow=float(values[10].text()),
+                )
+                cues.append(SubtitleCue(
+                    round(float(values[0].text()) * 1000),
+                    round(float(values[1].text()) * 1000),
+                    values[2].text(), style=style,
+                ))
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"Invalid subtitle row {row + 1}: {exc}") from exc
         return sorted(cues, key=lambda cue: (cue.start_ms, cue.end_ms))
 
     def _show_cues(self) -> None:
         self.table.setRowCount(len(self.cues))
         for row, cue in enumerate(self.cues):
-            self.table.setItem(row, 0, QTableWidgetItem(f"{cue.start_ms / 1000:.3f}"))
-            self.table.setItem(row, 1, QTableWidgetItem(f"{cue.end_ms / 1000:.3f}"))
-            self.table.setItem(row, 2, QTableWidgetItem(cue.text))
+            style = cue.style or SubtitleStyle()
+            values = [
+                f"{cue.start_ms / 1000:.3f}", f"{cue.end_ms / 1000:.3f}", cue.text,
+                style.font_name, f"{style.font_size:g}", style.primary_color,
+                str(int(style.bold)), str(int(style.italic)), str(style.alignment),
+                f"{style.outline:g}", f"{style.shadow:g}",
+            ]
+            for column, value in enumerate(values):
+                self.table.setItem(row, column, QTableWidgetItem(value))
 
     def import_subtitles(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Import subtitles", "", "Subtitles (*.srt *.ass);;All files (*)")
@@ -168,9 +191,9 @@ class SubtitleTitlePanel(QWidget):
     def add_cue(self) -> None:
         row = self.table.rowCount()
         self.table.insertRow(row)
-        self.table.setItem(row, 0, QTableWidgetItem("0.000"))
-        self.table.setItem(row, 1, QTableWidgetItem("2.000"))
-        self.table.setItem(row, 2, QTableWidgetItem("New subtitle"))
+        defaults = ["0.000", "2.000", "New subtitle", "Arial", "48", "&H00FFFFFF", "0", "0", "2", "2", "1"]
+        for column, value in enumerate(defaults):
+            self.table.setItem(row, column, QTableWidgetItem(value))
 
     def remove_cue(self) -> None:
         row = self.table.currentRow()

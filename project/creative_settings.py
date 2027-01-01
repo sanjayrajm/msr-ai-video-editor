@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from uuid import uuid4
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -11,6 +12,8 @@ from PySide6.QtWidgets import QTableWidgetItem
 from creative.lut.cube import load_cube
 from creative.subtitles.formats import SubtitleCue
 from creative.titles.models import TitleOverlay, TitleTemplate
+from creative.audio.project import AudioProject, AudioTrack
+from creative.audio.sfx import SFXPlacement
 
 CREATIVE_SETTINGS_VERSION = 1
 
@@ -74,6 +77,7 @@ def capture_creative_settings(window: Any) -> dict[str, Any]:
             "duration_tenths": int(crossfade.duration_slider.value()),
         },
         "subtitles_titles": {"cues": cue_rows, "titles": titles},
+        "audio_studio": capture_audio_studio_settings(window.audio_studio_panel),
         "thumbnail": {
             "text": thumbnail.text.text(),
             "font_size": int(thumbnail.font_size.value()),
@@ -84,6 +88,47 @@ def capture_creative_settings(window: Any) -> dict[str, Any]:
             "background_path": getattr(thumbnail, "background_path", None),
         },
     }
+
+
+
+def capture_audio_studio_settings(panel: Any) -> dict[str, Any]:
+    """Serialize Audio Studio's project model and mastering controls."""
+    project = panel.project
+    return {
+        "project_id": project.project_id,
+        "name": project.name,
+        "frame_rate_num": project.frame_rate_num,
+        "frame_rate_den": project.frame_rate_den,
+        "master_gain_db": float(panel.master_gain.value()),
+        "target_loudness_lufs": float(panel.lufs.value()),
+        "true_peak_db": float(panel.true_peak.value()),
+        "placements": [vars(item) for item in project.placements],
+        "tracks": [vars(item) for item in project.tracks],
+    }
+
+
+def restore_audio_studio_settings(panel: Any, data: dict[str, Any] | None) -> None:
+    """Restore validated Audio Studio data and refresh its visible controls."""
+    if not data:
+        return
+    if not isinstance(data, dict):
+        raise ValueError("Invalid Audio Studio project settings.")
+    project = AudioProject(
+        project_id=str(data["project_id"]),
+        name=str(data["name"]),
+        frame_rate_num=int(data["frame_rate_num"]),
+        frame_rate_den=int(data.get("frame_rate_den", 1)),
+        placements=[SFXPlacement(**item) for item in data.get("placements", [])],
+        tracks=[AudioTrack(**item) for item in data.get("tracks", [])],
+        master_gain_db=float(data.get("master_gain_db", 0.0)),
+        target_loudness_lufs=float(data.get("target_loudness_lufs", -16.0)),
+        true_peak_db=float(data.get("true_peak_db", -1.5)),
+    )
+    panel.project = project
+    panel.master_gain.setValue(project.master_gain_db)
+    panel.lufs.setValue(project.target_loudness_lufs)
+    panel.true_peak.setValue(project.true_peak_db)
+    panel.refresh_placements()
 
 
 def _reset_creative_settings(window: Any) -> None:
@@ -125,6 +170,17 @@ def _reset_creative_settings(window: Any) -> None:
     crossfade.second_label.setText("No file selected")
     crossfade.duration_slider.setValue(10)
     crossfade.update_duration_label(10)
+
+    audio_panel = window.audio_studio_panel
+    current_project = getattr(getattr(window, "projects", None), "current", None)
+    fps_num = current_project.fps_num if current_project else 30
+    fps_den = current_project.fps_den if current_project else 1
+    audio_panel.project = AudioProject(str(uuid4()), "Untitled Audio", fps_num, fps_den)
+    audio_panel.project_path = None
+    audio_panel.master_gain.setValue(0.0)
+    audio_panel.lufs.setValue(-16.0)
+    audio_panel.true_peak.setValue(-1.5)
+    audio_panel.refresh_placements()
 
     subtitles = window.subtitle_title_panel
     subtitles.cues = []
@@ -253,6 +309,8 @@ def restore_creative_settings(window: Any, data: dict[str, Any] | None) -> None:
             f"{title.x:.2f}, {title.y:.2f}",
         )):
             subtitles.title_list.setItem(row, column, QTableWidgetItem(value))
+
+    restore_audio_studio_settings(window.audio_studio_panel, data.get("audio_studio", {}))
 
     thumbnail_data = data.get("thumbnail", {})
     thumbnail = window.thumbnail_panel
