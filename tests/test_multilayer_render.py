@@ -164,6 +164,7 @@ def test_multilayer_dispatch_preserves_effects_color_lut_and_titles(tmp_path: Pa
     assert result == (tmp_path / "styled-multilayer.mp4").resolve()
     graph = captured["graph"]
     assert "hue=s=0" in graph
+    assert graph.index("scale=320:180") < graph.index("hue=s=0")
     assert "eq=brightness=" in graph
     assert "lut3d=file=" in graph
     assert "drawtext=textfile=" in graph
