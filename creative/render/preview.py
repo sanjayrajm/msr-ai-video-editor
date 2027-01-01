@@ -33,7 +33,7 @@ def build_preview_proxy_args(
     filters = f"{video_filter},scale='min(960,iw)':-2:flags=fast_bilinear"
     return [
         str(executable), "-hide_banner", "-nostdin", "-y",
-        "-i", str(source_path), "-map", "0:v:0", "-vf", filters,
-        "-an", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28",
+        "-i", str(source_path), "-map", "0:v:0", "-map", "0:a?", "-vf", filters,
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "28", "-c:a", "copy",
         "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(target),
     ]
