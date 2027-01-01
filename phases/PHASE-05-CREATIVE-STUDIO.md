@@ -118,3 +118,8 @@ Dedicated tests cover the default and custom durations, linear filter selection,
 ## Shared video-look render contract
 
 The single-track and multi-layer FFmpeg exporters now use one shared video-look compiler. It applies the same ordered effect stack, color-correction settings and optional validated 3D LUT chain, preventing those two export paths from drifting independently. The compiler is also exposed as a stable adapter point for a future processed-preview implementation. Automated tests verify filter ordering, effect-only operation, missing-LUT rejection and invalid color-settings rejection. This does not yet make the Qt playback preview render those effects live; processed preview integration and visual parity checks remain outstanding.
+
+
+## Processed desktop preview
+
+The Qt preview player can now render the shared effect/color/LUT filter chain into a disposable, reduced-resolution FFmpeg proxy without blocking the UI. The proxy is generated asynchronously and preserves the source audio stream. The player can return to the original media at the current playback position, and proxy failures fall back to original playback. Temporary preview files are isolated from source media and removed when the preview is reset or replaced. This first implementation is file-proxy based rather than frame-by-frame GPU processing; preview generation time depends on source duration and machine performance. Automated tests cover safe FFmpeg argument construction, shared-filter inclusion, source preservation, and invalid inputs.
