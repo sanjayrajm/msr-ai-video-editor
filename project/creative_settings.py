@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from uuid import uuid4
 from typing import Any
 
 from PySide6.QtCore import Qt
@@ -138,6 +139,17 @@ def _reset_creative_settings(window: Any) -> None:
     crossfade.second_label.setText("No file selected")
     crossfade.duration_slider.setValue(10)
     crossfade.update_duration_label(10)
+
+    audio_panel = window.audio_studio_panel
+    current_project = getattr(getattr(window, "projects", None), "current", None)
+    fps_num = current_project.fps_num if current_project else 30
+    fps_den = current_project.fps_den if current_project else 1
+    audio_panel.project = AudioProject(str(uuid4()), "Untitled Audio", fps_num, fps_den)
+    audio_panel.project_path = None
+    audio_panel.master_gain.setValue(0.0)
+    audio_panel.lufs.setValue(-16.0)
+    audio_panel.true_peak.setValue(-1.5)
+    audio_panel.refresh_placements()
 
     subtitles = window.subtitle_title_panel
     subtitles.cues = []
