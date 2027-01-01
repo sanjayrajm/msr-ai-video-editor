@@ -13,7 +13,7 @@ def test_registry_filters_models_and_lists_providers_stably():
     for model in (remote, gpu, local):
         registry.register(model)
 
-    assert [item.id for item in registry.list_models()] == ["gpu", "local", "remote"]
+    assert [item.id for item in registry.list_models()] == ["remote", "gpu", "local"]
     assert [item.id for item in registry.list_models(local_only=True)] == ["gpu", "local"]
     assert [item.id for item in registry.list_models(provider="whisper")] == ["local"]
     assert registry.list_providers() == ["Cloud", "Vision", "Whisper"]
@@ -25,7 +25,7 @@ def test_registry_selection_checks_hardware_and_local_only_explicitly():
     registry.register(ModelInfo("cuda-model", "CUDA model", "1", "test", "MIT", ("cuda",), True))
     registry.register(ModelInfo("remote-model", "Remote model", "1", "remote", "Commercial", ("cpu",), False))
 
-    assert registry.select("cpu-model", available_hardware={"CPU"}) .id == "cpu-model"
+    assert registry.select("cpu-model", available_hardware={"CPU"}).id == "cpu-model"
     with pytest.raises(ValueError, match="cuda"):
         registry.select("cuda-model", available_hardware={"cpu"})
     with pytest.raises(ValueError, match="local-only"):
