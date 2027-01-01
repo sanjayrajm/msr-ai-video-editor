@@ -126,3 +126,57 @@ def test_ai_panel_ignores_missing_persisted_whisper_model_folder(tmp_path, monke
     finally:
         panel.shutdown()
         panel.close()
+
+
+def test_ai_panel_catalog_lists_and_filters_registered_models(tmp_path, monkeypatch, app):
+    monkeypatch.setattr(
+        "ui.ai_assistant.panel.QStandardPaths.writableLocation",
+        staticmethod(lambda *_args: str(tmp_path / "catalog-app-data")),
+    )
+    model_dir = tmp_path / "whisper-base"
+    model_dir.mkdir()
+    monkeypatch.setattr(
+        QFileDialog,
+        "getExistingDirectory",
+        staticmethod(lambda *_args, **_kwargs: str(model_dir)),
+    )
+    panel = AIAssistantPanel()
+    try:
+        panel.select_whisper_model()
+        assert panel.model_catalog.count() == 1
+        assert "Whisper" in panel.model_catalog.item(0).text()
+        panel.model_catalog.setCurrentRow(0)
+        assert "User-supplied" in panel.model_details.text()
+        panel.model_provider_filter.setCurrentText("Whisper")
+        assert panel.model_catalog.count() == 1
+        panel.model_provider_filter.setCurrentText("All providers")
+        assert panel.model_catalog.count() == 1
+    finally:
+        panel.shutdown()
+        panel.close()
+
+
+def test_ai_panel_removes_model_registration_without_deleting_model_files(tmp_path, monkeypatch, app):
+    monkeypatch.setattr(
+        "ui.ai_assistant.panel.QStandardPaths.writableLocation",
+        staticmethod(lambda *_args: str(tmp_path / "remove-app-data")),
+    )
+    model_dir = tmp_path / "whisper-model"
+    model_dir.mkdir()
+    monkeypatch.setattr(
+        QFileDialog,
+        "getExistingDirectory",
+        staticmethod(lambda *_args, **_kwargs: str(model_dir)),
+    )
+    panel = AIAssistantPanel()
+    try:
+        panel.select_whisper_model()
+        panel.model_catalog.setCurrentRow(0)
+        panel.remove_selected_model()
+        assert panel.model_catalog.count() == 0
+        assert panel.selected_whisper_model_path is None
+        assert model_dir.is_dir()
+        assert not panel.model_config_path.exists()
+    finally:
+        panel.shutdown()
+        panel.close()
