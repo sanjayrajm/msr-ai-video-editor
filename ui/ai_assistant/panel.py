@@ -1,5 +1,6 @@
 """Desktop AI job monitor and explicit edit-plan review panel."""
 from __future__ import annotations
+import json
 from pathlib import Path
 from PySide6.QtCore import QTimer, QStandardPaths
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget, QInputDialog
@@ -24,6 +25,8 @@ class AIAssistantPanel(QWidget):
         build_plan = QPushButton("Build scene plan"); build_plan.clicked.connect(self.build_scene_plan); job_actions.addWidget(build_plan)
         model = QPushButton("Select local Whisper model"); model.clicked.connect(self.select_whisper_model); job_actions.addWidget(model)
         self.model_status = QLabel("Whisper model: not selected"); jl.addWidget(self.model_status)
+        self.model_config_path = history_root / "whisper-model.json"
+        self._restore_whisper_model()
         refresh = QPushButton("Refresh jobs"); refresh.clicked.connect(self.refresh_jobs); job_actions.addWidget(refresh)
         cancel = QPushButton("Cancel selected"); cancel.clicked.connect(self.cancel_selected); job_actions.addWidget(cancel); jl.addLayout(job_actions)
         plans_widget = QWidget(); pl = QVBoxLayout(plans_widget); pl.addWidget(QLabel("Proposed edit plans"))
@@ -115,6 +118,30 @@ class AIAssistantPanel(QWidget):
         self.add_plan(plan, {item.id for item in assets})
         self.status.setText(f"Created reviewable scene-based plan with {len(plan.suggestions)} suggestion(s). Nothing was edited yet.")
 
+    def _restore_whisper_model(self) -> None:
+        """Restore a previously selected local model only while its folder exists."""
+        try:
+            saved = json.loads(self.model_config_path.read_text(encoding="utf-8"))
+            model_path = Path(saved.get("path", "")).expanduser().resolve()
+            if not model_path.is_dir():
+                return
+            model = ModelInfo(
+                id=f"whisper-local:{model_path}",
+                name=model_path.name or "Local Whisper model",
+                version="user-installed",
+                provider="Whisper",
+                license="User-supplied; verify the model license",
+                hardware=("cpu",),
+                local=True,
+                notes=str(model_path),
+            )
+            self.model_registry.register(model)
+            self.selected_whisper_model_path = str(model_path)
+            self.model_status.setText(f"Whisper model: {model.name} · local · {model.license}")
+        except (OSError, ValueError, TypeError, AttributeError):
+            # A missing, malformed, or unreadable preference must not block the UI.
+            return
+
     def select_whisper_model(self) -> None:
         model_path = QFileDialog.getExistingDirectory(self, "Select an already-downloaded local Whisper model folder")
         if not model_path:
@@ -132,6 +159,13 @@ class AIAssistantPanel(QWidget):
         )
         self.model_registry.register(model)
         self.selected_whisper_model_path = str(path.resolve())
+        self.model_config_path.parent.mkdir(parents=True, exist_ok=True)
+        temporary_config = self.model_config_path.with_suffix(".tmp")
+        temporary_config.write_text(
+            json.dumps({"path": self.selected_whisper_model_path}, indent=2),
+            encoding="utf-8",
+        )
+        temporary_config.replace(self.model_config_path)
         self.model_status.setText(f"Whisper model: {model.name} · local · {model.license}")
         self.status.setText("Selected an existing local Whisper model. No model was downloaded.")
 
