@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from PySide6.QtCore import QTimer, QStandardPaths
-from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget, QInputDialog
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget, QInputDialog, QComboBox
 from ai.models import JobState, ModelInfo
 from ai.providers.registry import ModelRegistry
 from ai.edit_plans.plans import EditPlan
@@ -25,8 +25,23 @@ class AIAssistantPanel(QWidget):
         build_plan = QPushButton("Build scene plan"); build_plan.clicked.connect(self.build_scene_plan); job_actions.addWidget(build_plan)
         model = QPushButton("Select local Whisper model"); model.clicked.connect(self.select_whisper_model); job_actions.addWidget(model)
         self.model_status = QLabel("Whisper model: not selected"); jl.addWidget(self.model_status)
+        jl.addWidget(QLabel("Registered AI models"))
+        self.model_provider_filter = QComboBox()
+        self.model_provider_filter.addItem("All providers")
+        self.model_provider_filter.currentTextChanged.connect(self.refresh_model_catalog)
+        jl.addWidget(self.model_provider_filter)
+        self.model_catalog = QListWidget()
+        self.model_catalog.currentRowChanged.connect(self._show_model_details)
+        jl.addWidget(self.model_catalog)
+        self.model_details = QLabel("Select a registered model to inspect its metadata.")
+        self.model_details.setWordWrap(True)
+        jl.addWidget(self.model_details)
+        remove_model = QPushButton("Remove selected model")
+        remove_model.clicked.connect(self.remove_selected_model)
+        jl.addWidget(remove_model)
         self.model_config_path = history_root / "whisper-model.json"
         self._restore_whisper_model()
+        self.refresh_model_catalog()
         refresh = QPushButton("Refresh jobs"); refresh.clicked.connect(self.refresh_jobs); job_actions.addWidget(refresh)
         cancel = QPushButton("Cancel selected"); cancel.clicked.connect(self.cancel_selected); job_actions.addWidget(cancel); jl.addLayout(job_actions)
         plans_widget = QWidget(); pl = QVBoxLayout(plans_widget); pl.addWidget(QLabel("Proposed edit plans"))
@@ -141,9 +156,64 @@ class AIAssistantPanel(QWidget):
             self.model_registry.register(model)
             self.selected_whisper_model_path = str(model_path)
             self.model_status.setText(f"Whisper model: {model.name} · local · {model.license}")
+            if hasattr(self, "model_catalog"):
+                self.refresh_model_catalog()
         except (OSError, ValueError, TypeError, AttributeError):
             # A missing, malformed, or unreadable preference must not block the UI.
             return
+
+    def refresh_model_catalog(self) -> None:
+        """Refresh the visible catalog without discovering or downloading models."""
+        providers = self.model_registry.list_providers()
+        current = self.model_provider_filter.currentText()
+        self.model_provider_filter.blockSignals(True)
+        self.model_provider_filter.clear()
+        self.model_provider_filter.addItem("All providers")
+        self.model_provider_filter.addItems(providers)
+        index = self.model_provider_filter.findText(current)
+        self.model_provider_filter.setCurrentIndex(index if index >= 0 else 0)
+        self.model_provider_filter.blockSignals(False)
+        provider = self.model_provider_filter.currentText()
+        models = self.model_registry.list_models(provider=None if provider == "All providers" else provider)
+        self.model_catalog.clear()
+        for model in models:
+            mode = "Local" if model.local else "Remote"
+            self.model_catalog.addItem(f"{model.name} · {model.provider} · {mode}")
+        self.model_details.setText("Select a registered model to inspect its metadata." if models else "No models registered. Register an existing local model to begin.")
+
+    def _show_model_details(self, row: int) -> None:
+        provider = self.model_provider_filter.currentText()
+        models = self.model_registry.list_models(provider=None if provider == "All providers" else provider)
+        if row < 0 or row >= len(models):
+            self.model_details.setText("Select a registered model to inspect its metadata.")
+            return
+        model = models[row]
+        self.model_details.setText("\n".join((
+            f"Name: {model.name}", f"Provider: {model.provider}",
+            f"Version: {model.version}", f"Mode: {'Local' if model.local else 'Remote'}",
+            f"License: {model.license}", f"Hardware: {', '.join(model.hardware) or 'Not specified'}",
+            f"Notes: {model.notes or 'None'}",
+        )))
+
+    def remove_selected_model(self) -> None:
+        row = self.model_catalog.currentRow()
+        provider = self.model_provider_filter.currentText()
+        models = self.model_registry.list_models(provider=None if provider == "All providers" else provider)
+        if row < 0 or row >= len(models):
+            QMessageBox.information(self, "Select a model", "Select a registered model to remove.")
+            return
+        model = models[row]
+        if model.id == f"whisper-local:{self.selected_whisper_model_path}":
+            self.selected_whisper_model_path = None
+            try:
+                self.model_config_path.unlink(missing_ok=True)
+            except OSError as exc:
+                QMessageBox.warning(self, "Could not clear model preference", str(exc))
+                return
+            self.model_status.setText("Whisper model: not selected")
+        self.model_registry.unregister(model.id)
+        self.refresh_model_catalog()
+        self.status.setText(f"Removed {model.name} from the registered model catalog. Model files were not deleted.")
 
     def select_whisper_model(self) -> None:
         model_path = QFileDialog.getExistingDirectory(self, "Select an already-downloaded local Whisper model folder")
@@ -170,6 +240,7 @@ class AIAssistantPanel(QWidget):
         )
         temporary_config.replace(self.model_config_path)
         self.model_status.setText(f"Whisper model: {model.name} · local · {model.license}")
+        self.refresh_model_catalog()
         self.status.setText("Selected an existing local Whisper model. No model was downloaded.")
 
     def transcribe_audio(self) -> None:
