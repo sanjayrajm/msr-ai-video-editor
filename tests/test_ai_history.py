@@ -1,4 +1,6 @@
-import pytest\n\nfrom ai.history.store import AIHistoryStore
+import pytest
+
+from ai.history.store import AIHistoryStore
 from ai.models import JobSnapshot, JobState, ModelInfo
 from ai.edit_plans.plans import EditPlan, EditSuggestion, PlanState
 
