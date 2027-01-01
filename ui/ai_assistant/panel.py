@@ -281,11 +281,12 @@ class AIAssistantPanel(QWidget):
         ), None)
         sections = []
         if latest_scenes is not None:
-            source_name = latest_scenes.name.split(" · ", 1)[-1]
-            asset = assets_by_name.get(Path(source_name).name.casefold())
+            source_name = str(getattr(latest_scenes, "name", "")).split(" · ", 1)[-1]
+            asset = assets_by_name.get(Path(source_name).name.casefold()) if source_name else None
             if assets and asset is None:
+                source_label = Path(source_name).name if source_name else "unknown source"
                 sections.append(
-                    f"Scene detection result for {Path(source_name).name} was skipped because "
+                    f"Scene detection result for {source_label} was skipped because "
                     "it could not be matched to current project media."
                 )
             else:
@@ -321,7 +322,7 @@ class AIAssistantPanel(QWidget):
                 )
         if not sections:
             self.status.setText(
-                "No usable completed scene-detection or transcription results are available "
+                "No completed scene-detection or transcription results are available "
                 "for the current project. Run analysis again or check the imported media."
             )
             return
