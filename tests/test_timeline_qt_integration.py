@@ -216,11 +216,13 @@ def test_qt_clip_split_duplicate_and_delete_handlers_support_undo_redo(clip_pane
     assert len(video.clips) == 3
     assert first.source_out == 15
 
-    panel.selected_clip_id = first.id
+    # Duplicate the second clip at the next free position. Duplicating the
+    # first clip here would target frame 15, which is occupied by split_right.
+    panel.selected_clip_id = second.id
     panel._duplicate()
     assert len(video.clips) == 4
-    duplicate = next(clip for clip in video.clips if clip.name == "First clip copy")
-    assert duplicate.position == 15
+    duplicate = next(clip for clip in video.clips if clip.name == "Second clip copy")
+    assert duplicate.position == 60
     panel._undo()
     assert len(video.clips) == 3
     panel._redo()
