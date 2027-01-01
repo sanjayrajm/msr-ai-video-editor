@@ -66,3 +66,55 @@ def test_ai_panel_does_not_start_transcription_without_selected_model(monkeypatc
     finally:
         panel.shutdown()
         panel.close()
+
+
+def test_ai_panel_restores_selected_local_whisper_model_after_restart(tmp_path, monkeypatch, app):
+    model_dir = tmp_path / "models" / "base"
+    model_dir.mkdir(parents=True)
+    monkeypatch.setattr(
+        "ui.ai_assistant.panel.QStandardPaths.writableLocation",
+        staticmethod(lambda *_args: str(tmp_path / "app-data")),
+    )
+    monkeypatch.setattr(
+        QFileDialog,
+        "getExistingDirectory",
+        staticmethod(lambda *_args, **_kwargs: str(model_dir)),
+    )
+
+    first_panel = AIAssistantPanel()
+    first_panel.select_whisper_model()
+    first_panel.shutdown()
+    first_panel.close()
+
+    restored_panel = AIAssistantPanel()
+    try:
+        assert restored_panel.selected_whisper_model_path == str(model_dir.resolve())
+        assert "base" in restored_panel.model_status.text()
+        models = restored_panel.model_registry.list_models(local_only=True, provider="Whisper")
+        assert len(models) == 1
+        assert models[0].notes == str(model_dir.resolve())
+    finally:
+        restored_panel.shutdown()
+        restored_panel.close()
+
+
+def test_ai_panel_ignores_missing_persisted_whisper_model_folder(tmp_path, monkeypatch, app):
+    app_data = tmp_path / "app-data"
+    app_data.mkdir()
+    (app_data / "whisper-model.json").write_text(
+        __import__("json").dumps({"path": str(tmp_path / "missing-model")}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(
+        "ui.ai_assistant.panel.QStandardPaths.writableLocation",
+        staticmethod(lambda *_args: str(app_data)),
+    )
+
+    panel = AIAssistantPanel()
+    try:
+        assert panel.selected_whisper_model_path is None
+        assert panel.model_status.text() == "Whisper model: not selected"
+        assert panel.model_registry.list_models(local_only=True, provider="Whisper") == []
+    finally:
+        panel.shutdown()
+        panel.close()
