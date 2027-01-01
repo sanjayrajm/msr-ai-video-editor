@@ -3,7 +3,7 @@ on:
   push:
     branches: [main, feature/multilayer-compositing-settings]
   pull_request:
-    branches: [main, feature/timeline-render-pipeline]
+    branches: [main, feature/timeline-render-pipeline, phase-03-complete-timeline-engine]
 jobs:
   tests:
     strategy:
