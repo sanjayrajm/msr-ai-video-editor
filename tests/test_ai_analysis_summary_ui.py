@@ -43,7 +43,7 @@ def test_ai_panel_loads_latest_scene_and_transcription_results(tmp_path, monkeyp
         summary = panel.analysis_summary.text()
         assert "Scene detection: 2 cut(s)" in summary
         assert "3.25s (confidence 0.91)" in summary
-        assert "Transcription: asset_id=asset-1; language=en" in summary
+        assert "Transcription: language=en; 1 segment(s)." in summary
         assert "1.00-2.50s: Welcome to the demo" in summary
         assert "asset-1" not in summary
         assert str(tmp_path) not in summary
