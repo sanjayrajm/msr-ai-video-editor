@@ -49,6 +49,10 @@ class AIAssistantPanel(QWidget):
         self.analysis_summary = QLineEdit()
         self.analysis_summary.setPlaceholderText("Analysis summary (scene cuts, transcript notes, highlights)")
         jl.addWidget(self.analysis_summary)
+        use_analysis = QPushButton("Use latest scene + transcript analysis")
+        use_analysis.setObjectName("useLatestAnalysisButton")
+        use_analysis.clicked.connect(self.use_latest_analysis)
+        jl.addWidget(use_analysis)
         self.editing_goal = QLineEdit()
         self.editing_goal.setPlaceholderText("Editing goal (e.g. create a 60-second energetic promo)")
         jl.addWidget(self.editing_goal)
@@ -253,6 +257,53 @@ class AIAssistantPanel(QWidget):
         index = self.ollama_model.findData(selected)
         if index >= 0:
             self.ollama_model.setCurrentIndex(index)
+
+    def use_latest_analysis(self) -> None:
+        """Build a metadata-only planning summary from the latest successful analysis jobs."""
+        snapshots = self.manager.list_jobs()
+        latest_scenes = next((
+            snap for snap in reversed(snapshots)
+            if snap.state is JobState.SUCCEEDED
+            and isinstance(snap.result, list)
+            and all(hasattr(item, "timestamp") and hasattr(item, "score") for item in snap.result)
+        ), None)
+        latest_transcript = next((
+            snap for snap in reversed(snapshots)
+            if snap.state is JobState.SUCCEEDED
+            and hasattr(snap.result, "segments")
+            and hasattr(snap.result, "asset_id")
+        ), None)
+        sections = []
+        if latest_scenes is not None:
+            boundaries = sorted(latest_scenes.result, key=lambda item: item.timestamp)
+            scene_text = ", ".join(
+                f"{item.timestamp:.2f}s (confidence {item.score:.2f})"
+                for item in boundaries[:40]
+            ) or "No scene boundaries detected"
+            sections.append(f"Scene detection: {len(boundaries)} cut(s). Boundaries: {scene_text}.")
+        if latest_transcript is not None:
+            transcript = latest_transcript.result
+            segments = list(transcript.segments)
+            excerpts = [
+                f"{segment.start:.2f}-{segment.end:.2f}s: {' '.join(segment.text.split())[:240]}"
+                for segment in segments[:12]
+            ]
+            language = transcript.language or "unknown"
+            sections.append(
+                f"Transcription: language={language}; {len(segments)} segment(s). "
+                + ("Transcript excerpts: " + " | ".join(excerpts) if excerpts else "No speech segments.")
+            )
+        if not sections:
+            self.status.setText(
+                "No completed scene-detection or transcription results are available. "
+                "Run Scan scenes or Transcribe audio first."
+            )
+            return
+        self.analysis_summary.setText(" ".join(sections)[:4000])
+        self.status.setText(
+            "Loaded the latest completed scene/transcription analysis into the planning summary. "
+            "Only timestamps, confidence scores and transcript text are included; media paths and bytes are excluded."
+        )
 
     def generate_ollama_plan(self) -> None:
         """Queue local metadata-only planning on the background AI worker."""
