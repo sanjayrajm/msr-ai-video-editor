@@ -16,7 +16,8 @@ def test_preview_proxy_uses_shared_filter_and_reduced_resolution(tmp_path: Path)
     assert args[0] == "ffmpeg"
     assert args[args.index("-i") + 1] == str(source.resolve())
     assert args[args.index("-vf") + 1].startswith("hue=s=0,eq=contrast=1.2,scale=")
-    assert "-an" in args
+    assert args[args.index("-map", args.index("-map") + 1) + 1] == "0:a?"
+    assert "-an" not in args
     assert str(destination.resolve()) == args[-1]
     assert source.read_bytes() == b"source"
 
