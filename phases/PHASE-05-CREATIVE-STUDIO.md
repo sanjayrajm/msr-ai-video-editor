@@ -113,3 +113,8 @@ Automated tests cover effect filter ordering, disabled effects, invalid/injected
 The Audio Crossfade desktop tab now renders two selected audio files into a separate M4A output. The FFmpeg `acrossfade` filter uses the triangular (`tri`) fade curve for a linear crossfade, with a one-second default duration and a simple adjustable slider from 0.1 to 10 seconds. The rendering helper validates both source paths and settings, uses argument-list invocation (no shell), writes to a sibling temporary file, supports cancellation through the shared render helper, and atomically publishes the output. Source files are never overwritten. Both inputs must contain audio streams; this standalone tool does not yet read or modify timeline clips.
 
 Dedicated tests cover the default and custom durations, linear filter selection, invalid duration values, FFmpeg graph construction, source preservation, missing inputs and overwrite protection.
+
+
+## Shared video-look render contract
+
+The single-track and multi-layer FFmpeg exporters now use one shared video-look compiler. It applies the same ordered effect stack, color-correction settings and optional validated 3D LUT chain, preventing those two export paths from drifting independently. The compiler is also exposed as a stable adapter point for a future processed-preview implementation. Automated tests verify filter ordering, effect-only operation, missing-LUT rejection and invalid color-settings rejection. This does not yet make the Qt playback preview render those effects live; processed preview integration and visual parity checks remain outstanding.
