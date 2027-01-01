@@ -74,6 +74,7 @@ def test_timeline_render_applies_transition_effect_color_lut_and_titles(tmp_path
         )
     graph = captured["graph"]
     assert "hue=s=0" in graph
+    assert graph.index("scale=1280:720") < graph.index("hue=s=0")
     assert "xfade=transition=fade" in graph
     assert "drawtext=textfile=" in graph
     assert "eq=brightness=" in graph
