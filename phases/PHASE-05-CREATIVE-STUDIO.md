@@ -103,7 +103,7 @@ The new **Effects & Transitions** desktop tab can render an ordered effect stack
 
 Two-clip transitions support a hard cut, dissolve, wipe-left and wipe-right. Dissolve and wipe durations are specified in frames and converted using the selected sequence FPS. The renderer uses FFmpeg's `concat` filter for cuts and `xfade` for dissolves/wipes. Both workflows write to a separate destination using the existing temporary-file/atomic-publish helper, and the source video files are not overwritten.
 
-The transition renderer currently retains the first clip's audio stream only; audio crossfading/concatenation, timeline multi-clip render-graph composition, transition softness, GPU acceleration and preview/final-render parity remain follow-up work. The UI asks for the first clip duration because automatic media probing is not yet wired into this panel.
+The transition renderer preserves the first clip's audio by default for backward compatibility and now also exposes explicit `concat` and `crossfade` audio modes. Hard-cut workflows can concatenate both audio streams; dissolve/wipe workflows can crossfade them over the video transition duration. These modes require both source clips to contain audio. Timeline multi-clip render-graph composition, transition softness, GPU acceleration and preview/final-render parity remain follow-up work. The UI asks for the first clip duration because automatic media probing is not yet wired into this panel.
 
 Automated tests cover effect filter ordering, disabled effects, invalid/injected parameters, source preservation, output creation, and all four transition types plus invalid duration/overwrite cases.
 
