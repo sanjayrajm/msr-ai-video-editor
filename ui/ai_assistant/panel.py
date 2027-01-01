@@ -291,10 +291,11 @@ class AIAssistantPanel(QWidget):
             self._ollama_job_assets = getattr(self, "_ollama_job_assets", {})
             self._ollama_job_assets[job_id] = known_ids
             self.generate_ollama_plan_button.setEnabled(False)
-            self.status.setText(
+            self._ollama_status = (
                 f"Queued local Ollama planning job {job_id}. Only asset IDs, durations "
                 "and the supplied summary/goal are sent to localhost."
             )
+            self.status.setText(self._ollama_status)
         except Exception as exc:
             self.status.setText(f"Could not queue Ollama planning: {exc}")
 
@@ -361,8 +362,22 @@ class AIAssistantPanel(QWidget):
     def approve_selected(self) -> None:
         plan = self._selected_plan()
         if not plan: return
-        try: plan.approve(self.known_asset_ids); self.history.save_plan(plan); self._show_plan(plan.id); self.status.setText(f"Plan {plan.id} approved. Timeline application remains a separate explicit action.")
-        except ValueError as exc: QMessageBox.warning(self, "Plan cannot be approved", str(exc))
+        try:
+            assets = self.asset_provider() if self.asset_provider else []
+            durations = {
+                item.id: float(item.metadata.duration or 0)
+                for item in assets if float(item.metadata.duration or 0) > 0
+            }
+            known_ids = set(self.known_asset_ids) | set(durations)
+            plan.approve(known_ids, durations or None)
+            self.known_asset_ids = known_ids
+            self.history.save_plan(plan)
+            self._show_plan(plan.id)
+            self.status.setText(
+                f"Plan {plan.id} approved. Timeline application remains a separate explicit action."
+            )
+        except (ValueError, OSError, RuntimeError) as exc:
+            QMessageBox.warning(self, "Plan cannot be approved", str(exc))
     def apply_selected(self) -> None:
         plan = self._selected_plan()
         if not plan: return
@@ -387,13 +402,17 @@ class AIAssistantPanel(QWidget):
                 known = getattr(self, "_ollama_job_assets", {}).get(snapshot.id, set())
                 if known:
                     self.add_plan(result, known)
-                    self.status.setText(
+                    self._ollama_status = (
                         f"Generated proposed plan {result.id} with {len(result.suggestions)} suggestion(s). "
                         "Review and approve it explicitly; no timeline edits were applied."
                     )
             if snapshot.state in {JobState.SUCCEEDED, JobState.FAILED, JobState.CANCELLED}:
                 if snapshot.id in getattr(self, "_ollama_job_assets", {}):
                     self.generate_ollama_plan_button.setEnabled(True)
+                    if snapshot.state is JobState.FAILED:
+                        self._ollama_status = f"Ollama planning failed: {snapshot.error or 'Unknown error'}"
+                    elif snapshot.state is JobState.CANCELLED:
+                        self._ollama_status = "Ollama planning was cancelled."
         live_ids = {snapshot.id for snapshot in snapshots}
         historical = [item for item in self.history.list_jobs() if item["id"] not in live_ids]
         self._job_entries = [{"snapshot": snapshot} for snapshot in snapshots]
@@ -418,10 +437,12 @@ class AIAssistantPanel(QWidget):
             self._show_job(row)
         else:
             self.job_details.setText("No current or historical AI jobs.")
-        self.status.setText(
+        summary = (
             f"{active} active job(s) · {len(snapshots)} session job(s) · "
             f"{len(historical)} historical job(s)"
         )
+        ollama_status = getattr(self, "_ollama_status", "")
+        self.status.setText(f"{summary} · {ollama_status}" if ollama_status else summary)
     def cancel_selected(self) -> None:
         row = self.jobs.currentRow()
         entries = getattr(self, "_job_entries", [])
