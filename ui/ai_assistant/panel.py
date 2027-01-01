@@ -259,8 +259,14 @@ class AIAssistantPanel(QWidget):
             self.ollama_model.setCurrentIndex(index)
 
     def use_latest_analysis(self) -> None:
-        """Build a metadata-only planning summary from the latest successful analysis jobs."""
+        """Build an asset-aware planning summary from the latest successful analysis jobs."""
         snapshots = self.manager.list_jobs()
+        assets = self.asset_provider() if self.asset_provider else []
+        assets_by_id = {str(asset.id): asset for asset in assets}
+        assets_by_name = {
+            Path(asset.original_path).name.casefold(): asset
+            for asset in assets if getattr(asset, "original_path", None)
+        }
         latest_scenes = next((
             snap for snap in reversed(snapshots)
             if snap.state is JobState.SUCCEEDED
@@ -275,34 +281,54 @@ class AIAssistantPanel(QWidget):
         ), None)
         sections = []
         if latest_scenes is not None:
-            boundaries = sorted(latest_scenes.result, key=lambda item: item.timestamp)
-            scene_text = ", ".join(
-                f"{item.timestamp:.2f}s (confidence {item.score:.2f})"
-                for item in boundaries[:40]
-            ) or "No scene boundaries detected"
-            sections.append(f"Scene detection: {len(boundaries)} cut(s). Boundaries: {scene_text}.")
+            source_name = latest_scenes.name.split(" · ", 1)[-1]
+            asset = assets_by_name.get(Path(source_name).name.casefold())
+            if assets and asset is None:
+                sections.append(
+                    f"Scene detection result for {Path(source_name).name} was skipped because "
+                    "it could not be matched to current project media."
+                )
+            else:
+                boundaries = sorted(latest_scenes.result, key=lambda item: item.timestamp)
+                scene_text = ", ".join(
+                    f"{item.timestamp:.2f}s (confidence {item.score:.2f})"
+                    for item in boundaries[:40]
+                ) or "No scene boundaries detected"
+                asset_label = f"asset_id={asset.id}; " if asset is not None else ""
+                sections.append(
+                    f"Scene detection: {asset_label}{len(boundaries)} cut(s). "
+                    f"Boundaries: {scene_text}."
+                )
         if latest_transcript is not None:
             transcript = latest_transcript.result
-            segments = list(transcript.segments)
-            excerpts = [
-                f"{segment.start:.2f}-{segment.end:.2f}s: {' '.join(segment.text.split())[:240]}"
-                for segment in segments[:12]
-            ]
-            language = transcript.language or "unknown"
-            sections.append(
-                f"Transcription: language={language}; {len(segments)} segment(s). "
-                + ("Transcript excerpts: " + " | ".join(excerpts) if excerpts else "No speech segments.")
-            )
+            asset = assets_by_id.get(str(transcript.asset_id))
+            if assets and asset is None:
+                sections.append(
+                    f"Transcription result for an asset no longer in the project "
+                    f"({transcript.asset_id}) was skipped."
+                )
+            else:
+                segments = list(transcript.segments)
+                excerpts = [
+                    f"{segment.start:.2f}-{segment.end:.2f}s: {' '.join(segment.text.split())[:240]}"
+                    for segment in segments[:12]
+                ]
+                language = transcript.language or "unknown"
+                asset_label = f"asset_id={transcript.asset_id}; "
+                sections.append(
+                    f"Transcription: {asset_label}language={language}; {len(segments)} segment(s). "
+                    + ("Transcript excerpts: " + " | ".join(excerpts) if excerpts else "No speech segments.")
+                )
         if not sections:
             self.status.setText(
-                "No completed scene-detection or transcription results are available. "
-                "Run Scan scenes or Transcribe audio first."
+                "No usable completed scene-detection or transcription results are available "
+                "for the current project. Run analysis again or check the imported media."
             )
             return
         self.analysis_summary.setText(" ".join(sections)[:4000])
         self.status.setText(
-            "Loaded the latest completed scene/transcription analysis into the planning summary. "
-            "Only timestamps, confidence scores and transcript text are included; media paths and bytes are excluded."
+            "Loaded asset-aware scene/transcription analysis into the planning summary. "
+            "Results are matched to current project media; media paths and bytes are excluded."
         )
 
     def generate_ollama_plan(self) -> None:
