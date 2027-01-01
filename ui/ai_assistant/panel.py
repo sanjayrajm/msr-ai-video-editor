@@ -3,7 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 from PySide6.QtCore import QTimer, QStandardPaths
 from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget, QInputDialog
-from ai.models import JobState
+from ai.models import JobState, ModelInfo
+from ai.providers.registry import ModelRegistry
 from ai.edit_plans.plans import EditPlan
 from ai.orchestrator.manager import AIJobManager
 from ai.history.store import AIHistoryStore
@@ -11,7 +12,7 @@ from ai.history.store import AIHistoryStore
 class AIAssistantPanel(QWidget):
     def __init__(self, parent=None, apply_plan_callback=None, asset_provider=None, sequence_provider=None):
         super().__init__(parent)
-        self.apply_plan_callback = apply_plan_callback; self.asset_provider = asset_provider; self.sequence_provider = sequence_provider; self.manager = AIJobManager(); self.plans: dict[str, EditPlan] = {}; self.known_asset_ids: set[str] = set()
+        self.apply_plan_callback = apply_plan_callback; self.asset_provider = asset_provider; self.sequence_provider = sequence_provider; self.manager = AIJobManager(); self.plans: dict[str, EditPlan] = {}; self.known_asset_ids: set[str] = set(); self.model_registry = ModelRegistry(); self.selected_whisper_model_path: str | None = None
         history_root = Path(QStandardPaths.writableLocation(QStandardPaths.StandardLocation.AppDataLocation))
         self.history = AIHistoryStore(history_root / "ai-history.sqlite3")
         root = QVBoxLayout(self)
@@ -21,6 +22,8 @@ class AIAssistantPanel(QWidget):
         scene = QPushButton("Scan scenes"); scene.clicked.connect(self.scan_scenes); job_actions.addWidget(scene)
         speech = QPushButton("Transcribe audio"); speech.clicked.connect(self.transcribe_audio); job_actions.addWidget(speech)
         build_plan = QPushButton("Build scene plan"); build_plan.clicked.connect(self.build_scene_plan); job_actions.addWidget(build_plan)
+        model = QPushButton("Select local Whisper model"); model.clicked.connect(self.select_whisper_model); job_actions.addWidget(model)
+        self.model_status = QLabel("Whisper model: not selected"); jl.addWidget(self.model_status)
         refresh = QPushButton("Refresh jobs"); refresh.clicked.connect(self.refresh_jobs); job_actions.addWidget(refresh)
         cancel = QPushButton("Cancel selected"); cancel.clicked.connect(self.cancel_selected); job_actions.addWidget(cancel); jl.addLayout(job_actions)
         plans_widget = QWidget(); pl = QVBoxLayout(plans_widget); pl.addWidget(QLabel("Proposed edit plans"))
@@ -112,12 +115,38 @@ class AIAssistantPanel(QWidget):
         self.add_plan(plan, {item.id for item in assets})
         self.status.setText(f"Created reviewable scene-based plan with {len(plan.suggestions)} suggestion(s). Nothing was edited yet.")
 
+    def select_whisper_model(self) -> None:
+        model_path = QFileDialog.getExistingDirectory(self, "Select an already-downloaded local Whisper model folder")
+        if not model_path:
+            return
+        path = Path(model_path)
+        model = ModelInfo(
+            id=f"whisper-local:{path.resolve()}",
+            name=path.name or "Local Whisper model",
+            version="user-installed",
+            provider="Whisper",
+            license="User-supplied; verify the model license",
+            hardware=("cpu",),
+            local=True,
+            notes=str(path.resolve()),
+        )
+        self.model_registry.register(model)
+        self.selected_whisper_model_path = str(path.resolve())
+        self.model_status.setText(f"Whisper model: {model.name} · local · {model.license}")
+        self.status.setText("Selected an existing local Whisper model. No model was downloaded.")
+
     def transcribe_audio(self) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Select audio/video for transcription", "", "Media files (*.wav *.mp3 *.m4a *.flac *.mp4 *.mov *.mkv);;All files (*)")
         if not path: return
-        model_path = QFileDialog.getExistingDirectory(self, "Select an already-downloaded local Whisper model folder")
-        if not model_path: return
+        model_path = self.selected_whisper_model_path
+        if not model_path:
+            QMessageBox.information(self, "Select a local model", "Choose an already-downloaded local Whisper model before starting transcription.")
+            return
         try:
+            model = next((item for item in self.model_registry.list_models(local_only=True, provider="Whisper") if item.notes == model_path), None)
+            if model is None:
+                raise ValueError("The selected local Whisper model is no longer registered. Select it again.")
+            self.model_registry.select(model.id, local_only=True, available_hardware={"cpu"})
             from ai.speech.whisper_provider import WhisperProvider
             provider = WhisperProvider(model_path)
             job = self.manager.submit("Transcription · " + Path(path).name, lambda ctx: (ctx.report(0.05, "Transcribing locally"), provider.transcribe(path))[1])
