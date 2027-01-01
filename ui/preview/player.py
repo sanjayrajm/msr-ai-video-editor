@@ -31,6 +31,7 @@ class PreviewPlayer(QWidget):
         self._preview_dir: QTemporaryDir | None = None
         self._preview_process = QProcess(self)
         self._preview_process.finished.connect(self._preview_finished)
+        self._preview_process.errorOccurred.connect(self._preview_error)
         self._preview_position = 0
         self._preview_pending = False
 
