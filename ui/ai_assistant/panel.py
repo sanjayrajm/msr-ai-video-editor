@@ -34,9 +34,25 @@ class AIAssistantPanel(QWidget):
         self.status = QLabel("No AI jobs running. Model downloads are never started automatically."); root.addWidget(self.status)
         self._timer = QTimer(self); self._timer.timeout.connect(self.refresh_jobs); self._timer.start(1000)
     def _show_job(self, row: int) -> None:
-        snapshots = self.manager.list_jobs()
-        if row < 0 or row >= len(snapshots): self.job_details.setText("Select a job to inspect its result."); return
-        snap = snapshots[row]
+        entries = getattr(self, "_job_entries", [])
+        if row < 0 or row >= len(entries):
+            self.job_details.setText("Select a job to inspect its result.")
+            return
+        entry = entries[row]
+        snap = entry.get("snapshot")
+        if snap is None:
+            lines = [
+                f"Job: {entry['name']}",
+                f"State: {entry['state']}",
+                f"Progress: {entry['progress']:.0%}",
+                f"Message: {entry['message']}",
+                f"Attempt: {entry['attempt']}",
+                "History only: runtime results were not persisted, so this job cannot be resumed from this record.",
+            ]
+            if entry.get("error"):
+                lines.append(f"Error: {entry['error']}")
+            self.job_details.setText("\n".join(lines))
+            return
         lines = [f"Job: {snap.name}", f"State: {snap.state.value}", f"Progress: {snap.progress:.0%}", f"Message: {snap.message}"]
         if snap.error: lines.append(f"Error: {snap.error}")
         result = snap.result
@@ -104,7 +120,7 @@ class AIAssistantPanel(QWidget):
         try:
             from ai.speech.whisper_provider import WhisperProvider
             provider = WhisperProvider(model_path)
-            job = self.manager.submit("Transcription · " + path.rsplit("/", 1)[-1], lambda ctx: (ctx.report(0.05, "Transcribing locally"), provider.transcribe(path))[1])
+            job = self.manager.submit("Transcription · " + Path(path).name, lambda ctx: (ctx.report(0.05, "Transcribing locally"), provider.transcribe(path))[1])
             self.status.setText(f"Transcription job queued: {job}")
         except Exception as exc: QMessageBox.warning(self, "Transcription unavailable", str(exc))
 
@@ -141,24 +157,46 @@ class AIAssistantPanel(QWidget):
         try: plan.reject(); self.history.save_plan(plan); self._show_plan(plan.id)
         except ValueError as exc: QMessageBox.warning(self, "Plan cannot be rejected", str(exc))
     def refresh_jobs(self) -> None:
-        selected_row = self.jobs.currentRow(); snapshots = self.manager.list_jobs(); self.jobs.clear()
+        selected_row = self.jobs.currentRow()
+        snapshots = self.manager.list_jobs()
         for snapshot in snapshots:
             self.history.save_job(snapshot)
-        for snap in snapshots:
-            summary = f"{snap.name} · {snap.state.value} · {snap.progress:.0%} · {snap.message}"
-            if snap.state is JobState.FAILED and snap.error: summary += f" · {snap.error}"
+        live_ids = {snapshot.id for snapshot in snapshots}
+        historical = [item for item in self.history.list_jobs() if item["id"] not in live_ids]
+        self._job_entries = [{"snapshot": snapshot} for snapshot in snapshots]
+        self._job_entries.extend(historical)
+        self.jobs.clear()
+        for entry in self._job_entries:
+            snap = entry.get("snapshot")
+            if snap is not None:
+                summary = f"{snap.name} · {snap.state.value} · {snap.progress:.0%} · {snap.message}"
+                if snap.state is JobState.FAILED and snap.error: summary += f" · {snap.error}"
+            else:
+                summary = f"{entry['name']} · {entry['state']} · {entry['progress']:.0%} · {entry['message']} · history"
+                if entry.get("error"): summary += f" · {entry['error']}"
             self.jobs.addItem(summary)
-        active = sum(s.state in {JobState.QUEUED, JobState.RUNNING, JobState.CANCELLING} for s in snapshots)
-        if snapshots:
-            row = selected_row if 0 <= selected_row < len(snapshots) else len(snapshots) - 1
+        active = sum(
+            entry["snapshot"].state in {JobState.QUEUED, JobState.RUNNING, JobState.CANCELLING}
+            for entry in self._job_entries if entry.get("snapshot") is not None
+        )
+        if self._job_entries:
+            row = selected_row if 0 <= selected_row < len(self._job_entries) else 0
             self.jobs.setCurrentRow(row)
             self._show_job(row)
-        self.status.setText(f"{active} active job(s) · {len(snapshots)} job(s) in this session")
+        else:
+            self.job_details.setText("No current or historical AI jobs.")
+        self.status.setText(
+            f"{active} active job(s) · {len(snapshots)} session job(s) · "
+            f"{len(historical)} historical job(s)"
+        )
     def cancel_selected(self) -> None:
-        row = self.jobs.currentRow(); snapshots = self.manager.list_jobs()
-        if 0 <= row < len(snapshots):
-            try: self.manager.cancel(snapshots[row].id)
-            except KeyError: pass
-            self.refresh_jobs()
+        row = self.jobs.currentRow()
+        entries = getattr(self, "_job_entries", [])
+        if 0 <= row < len(entries) and entries[row].get("snapshot") is not None:
+            snap = entries[row]["snapshot"]
+            if snap.state in {JobState.QUEUED, JobState.RUNNING}:
+                try: self.manager.cancel(snap.id)
+                except KeyError: pass
+                self.refresh_jobs()
     def shutdown(self) -> None:
         self._timer.stop(); self.manager.shutdown(wait=False)
