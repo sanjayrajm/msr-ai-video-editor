@@ -79,6 +79,7 @@ FFmpeg and FFprobe must be installed separately and available on PATH for media 
 - Optional faster-whisper local transcription adapter and OpenCV scene/face detection adapters.
 - Integrated AI Assistant desktop tab for scene scanning, local transcription, job monitoring and explicit edit-plan review.
 - Persist local AI job metadata and complete edit-plan review state in an application-data SQLite history store; inference result objects are intentionally not persisted.
+- Restore persisted job metadata in the AI Assistant monitor as read-only history entries; old inference results and executable task callables are not reconstructed.
 - Approved AI plans can be applied as editable, undoable timeline clips.
 - Validated edit-plan schema with confidence, source ranges, warnings, and explicit approve/reject workflow.
 - Deterministic tests run without downloading model weights, cloud access or GPU hardware.
