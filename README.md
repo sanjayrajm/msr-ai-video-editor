@@ -84,7 +84,7 @@ FFmpeg and FFprobe must be installed separately and available on PATH for media 
 - Validated edit-plan schema with confidence, source ranges, warnings, and explicit approve/reject workflow.
 - Deterministic tests run without downloading model weights, cloud access or GPU hardware.
 
-Model-specific inference adapters and the interactive AI review UI are extension points; this phase establishes tested analysis foundations without bundling model weights or uploading media.
+Model-specific inference adapters and the interactive AI review UI are extension points; this phase establishes tested analysis foundations without bundling model weights or uploading media. The model registry supports provider filtering, stable provider discovery, explicit model selection, local-only enforcement, hardware compatibility checks and catalog removal. Registry selection never silently switches to another model or downloads weights.
 
 ## Phase 05 implementation (in progress)
 
