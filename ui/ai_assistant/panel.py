@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from PySide6.QtCore import QTimer, QStandardPaths
-from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget, QInputDialog, QComboBox
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QLabel, QListWidget, QMessageBox, QPushButton, QSplitter, QVBoxLayout, QWidget, QInputDialog, QComboBox, QLineEdit
 from ai.models import JobState, ModelInfo
 from ai.providers.registry import ModelRegistry
 from ai.edit_plans.plans import EditPlan
@@ -39,6 +39,22 @@ class AIAssistantPanel(QWidget):
         remove_model = QPushButton("Remove selected model")
         remove_model.clicked.connect(self.remove_selected_model)
         jl.addWidget(remove_model)
+        self.ollama_model = QComboBox()
+        self.ollama_model.setObjectName("ollamaModelSelector")
+        jl.addWidget(QLabel("Local Ollama model"))
+        jl.addWidget(self.ollama_model)
+        discover_ollama = QPushButton("Discover installed Ollama models")
+        discover_ollama.clicked.connect(self.discover_ollama_models)
+        jl.addWidget(discover_ollama)
+        self.analysis_summary = QLineEdit()
+        self.analysis_summary.setPlaceholderText("Analysis summary (scene cuts, transcript notes, highlights)")
+        jl.addWidget(self.analysis_summary)
+        self.editing_goal = QLineEdit()
+        self.editing_goal.setPlaceholderText("Editing goal (e.g. create a 60-second energetic promo)")
+        jl.addWidget(self.editing_goal)
+        self.generate_ollama_plan_button = QPushButton("Generate AI edit plan")
+        self.generate_ollama_plan_button.clicked.connect(self.generate_ollama_plan)
+        jl.addWidget(self.generate_ollama_plan_button)
         self.model_config_path = history_root / "whisper-model.json"
         self._restore_whisper_model()
         self.refresh_model_catalog()
@@ -215,6 +231,73 @@ class AIAssistantPanel(QWidget):
         self.refresh_model_catalog()
         self.status.setText(f"Removed {model.name} from the registered model catalog. Model files were not deleted.")
 
+    def discover_ollama_models(self) -> None:
+        """Discover already-installed local models; never start or download Ollama."""
+        try:
+            from ai.providers.ollama_catalog import OllamaCatalog
+            models = OllamaCatalog().register_available(self.model_registry)
+            self.refresh_model_catalog()
+            self.refresh_ollama_model_choices()
+            self.status.setText(
+                f"Discovered {len(models)} installed local Ollama model(s). "
+                "Verify model licenses; no downloads were started."
+            )
+        except Exception as exc:
+            self.status.setText(f"Local Ollama discovery failed: {exc}")
+
+    def refresh_ollama_model_choices(self) -> None:
+        selected = self.ollama_model.currentData()
+        self.ollama_model.clear()
+        for model in self.model_registry.list_models(local_only=True, provider="Ollama"):
+            self.ollama_model.addItem(f"{model.name} · {model.version}", model.id)
+        index = self.ollama_model.findData(selected)
+        if index >= 0:
+            self.ollama_model.setCurrentIndex(index)
+
+    def generate_ollama_plan(self) -> None:
+        """Queue local metadata-only planning on the background AI worker."""
+        model_id = self.ollama_model.currentData()
+        goal = self.editing_goal.text().strip()
+        summary = self.analysis_summary.text().strip()
+        if not model_id:
+            QMessageBox.information(self, "Discover an Ollama model",
+                "Discover an already-installed local Ollama model and select it first.")
+            return
+        if not goal or not summary:
+            QMessageBox.information(self, "Add planning context",
+                "Enter both an analysis summary and an editing goal.")
+            return
+        assets = self.asset_provider() if self.asset_provider else []
+        durations = {
+            item.id: float(item.metadata.duration or 0)
+            for item in assets if float(item.metadata.duration or 0) > 0
+        }
+        if not durations:
+            QMessageBox.information(self, "No usable project media",
+                "Open a project and import media with known duration metadata first.")
+            return
+        try:
+            model = self.model_registry.select(model_id, local_only=True)
+            from ai.providers.ollama_edit_planner import OllamaEditPlanner
+            planner = OllamaEditPlanner(model)
+            known_ids = set(durations)
+            def task(ctx):
+                ctx.report(0.05, "Preparing local analysis metadata")
+                plan = planner.create_plan(assets=durations,
+                    analysis_summary=summary, editing_goal=goal)
+                ctx.report(0.95, "Validating proposed edit plan")
+                return plan
+            job_id = self.manager.submit("Ollama edit planning · " + model.name, task)
+            self._ollama_job_assets = getattr(self, "_ollama_job_assets", {})
+            self._ollama_job_assets[job_id] = known_ids
+            self.generate_ollama_plan_button.setEnabled(False)
+            self.status.setText(
+                f"Queued local Ollama planning job {job_id}. Only asset IDs, durations "
+                "and the supplied summary/goal are sent to localhost."
+            )
+        except Exception as exc:
+            self.status.setText(f"Could not queue Ollama planning: {exc}")
+
     def select_whisper_model(self) -> None:
         model_path = QFileDialog.getExistingDirectory(self, "Select an already-downloaded local Whisper model folder")
         if not model_path:
@@ -298,6 +381,19 @@ class AIAssistantPanel(QWidget):
         snapshots = self.manager.list_jobs()
         for snapshot in snapshots:
             self.history.save_job(snapshot)
+        for snapshot in snapshots:
+            result = snapshot.result
+            if isinstance(result, EditPlan) and result.id not in self.plans:
+                known = getattr(self, "_ollama_job_assets", {}).get(snapshot.id, set())
+                if known:
+                    self.add_plan(result, known)
+                    self.status.setText(
+                        f"Generated proposed plan {result.id} with {len(result.suggestions)} suggestion(s). "
+                        "Review and approve it explicitly; no timeline edits were applied."
+                    )
+            if snapshot.state in {JobState.SUCCEEDED, JobState.FAILED, JobState.CANCELLED}:
+                if snapshot.id in getattr(self, "_ollama_job_assets", {}):
+                    self.generate_ollama_plan_button.setEnabled(True)
         live_ids = {snapshot.id for snapshot in snapshots}
         historical = [item for item in self.history.list_jobs() if item["id"] not in live_ids]
         self._job_entries = [{"snapshot": snapshot} for snapshot in snapshots]
