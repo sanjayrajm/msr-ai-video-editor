@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 from typing import Callable, Mapping
 
-from creative.color import ColorCorrection, build_color_filter
+from creative.color import ColorCorrection
 from creative.lut.cube import load_cube
 from creative.render.settings import build_video_filter_chain
 from creative.render.ffmpeg import CreativeRenderError, _run_atomic, _escape_filter_path
